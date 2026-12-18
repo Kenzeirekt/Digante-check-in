@@ -269,6 +269,7 @@ export function GuestDetailsForm({
               <div><label className="mb-1 block text-xs font-semibold">Friend {index + 2} phone <span className="text-danger-700">*</span></label><input type="tel" value={member.phoneNumber} onChange={e=>onFriendGuestChange(index,'phoneNumber',e.target.value)} placeholder="+91 98300 00000" className={inputBaseClass}/></div>
             </div>;
           })}
+          {errors.friendGuests && <p role="alert" className="text-xs font-medium text-danger-700">{errors.friendGuests}</p>}
         </section>
       )}
 
