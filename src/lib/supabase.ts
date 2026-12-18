@@ -60,10 +60,6 @@ export async function submitGuestCheckIn(
     );
   }
 
-  if (!documents.identityProof.file || !documents.addressProof.file) {
-    throw new Error('Both Identity Proof and Address Proof images are required.');
-  }
-
   const payload = new FormData();
   payload.append('room_id', formData.roomId);
   payload.append('room_number', formData.roomNumber);
@@ -76,8 +72,8 @@ export async function submitGuestCheckIn(
   payload.append('guest_type', formData.guestType);
   payload.append('checkin_date', formData.checkinDate);
   payload.append('checkout_date', formData.checkoutDate);
-  payload.append('identity_proof', documents.identityProof.file);
-  payload.append('address_proof', documents.addressProof.file);
+  if (documents.identityProof.file) payload.append('identity_proof', documents.identityProof.file);
+  if (documents.addressProof.file) payload.append('address_proof', documents.addressProof.file);
 
   const endpoint = `${supabaseUrl.replace(/\/+$/, '')}/functions/v1/submit-checkin`;
 
