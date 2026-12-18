@@ -275,12 +275,8 @@ Deno.serve(async (req: Request) => {
   try {
     const identityEntry = formData.get('identity_proof');
     const addressEntry = formData.get('address_proof');
-    if (identityEntry !== null) {
-      identityUpload = await validateImageUpload(identityEntry, 'Identity Proof');
-    }
-    if (addressEntry !== null) {
-      addressUpload = await validateImageUpload(addressEntry, 'Address Proof');
-    }
+    identityUpload = await validateImageUpload(identityEntry, 'Identity Proof');
+    addressUpload = await validateImageUpload(addressEntry, 'Address Proof');
   } catch (err) {
     const message =
       err instanceof Error ? err.message : 'Invalid verification document.';
