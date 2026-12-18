@@ -242,26 +242,9 @@ export function validateDocumentFile(
   return undefined;
 }
 
-export function validateStep2(documents: DocumentsState): FieldErrors {
-  const errors: FieldErrors = {};
-
-  const identityError = validateDocumentFile(
-    documents.identityProof.file,
-    'Identity Proof',
-  );
-  if (identityError) {
-    errors.identityProof = identityError;
-  }
-
-  const addressError = validateDocumentFile(
-    documents.addressProof.file,
-    'Address Proof',
-  );
-  if (addressError) {
-    errors.addressProof = addressError;
-  }
-
-  return errors;
+export function validateStep2(_documents: DocumentsState): FieldErrors {
+  // Identity and address proof uploads are optional for guest check-in.
+  return {};
 }
 
 export function formatFileSize(bytes: number): string {
