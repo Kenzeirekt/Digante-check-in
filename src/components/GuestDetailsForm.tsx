@@ -6,6 +6,7 @@ import type {
   GuestDetailsFormData,
   GuestType,
   Room,
+  FriendGuestDetails,
 } from '../types/checkin';
 import {RoomSelector} from './RoomSelector';
 
@@ -22,6 +23,8 @@ interface GuestDetailsFormProps {
     value: GuestDetailsFormData[K],
   ) => void;
   onClearError: (...keys: FieldErrorKey[]) => void;
+  friendGuests: FriendGuestDetails[];
+  onFriendGuestChange: (index: number, field: keyof FriendGuestDetails, value: string) => void;
   onNext: () => void;
 }
 
@@ -36,6 +39,8 @@ export function GuestDetailsForm({
   onFieldChange,
   onClearError,
   onNext,
+  friendGuests,
+  onFriendGuestChange,
 }: GuestDetailsFormProps) {
   const selectedRoom =
     rooms.find((room) => room.id === formData.roomId) ?? null;
@@ -252,6 +257,20 @@ export function GuestDetailsForm({
           )}
         </div>
       </div>
+
+
+      {formData.guestType === 'Friend' && (formData.adults + formData.children > 1) && (
+        <section className="space-y-4 rounded-xl border border-teal-700/20 bg-teal-50/40 p-4">
+          <div><h3 className="font-semibold text-ink-900">Additional friends</h3><p className="mt-1 text-xs text-ink-600">Enter the name and phone number for each remaining guest. The first guest is the main entry above.</p></div>
+          {Array.from({length: Math.max(0, formData.adults + formData.children - 1)}, (_, index) => {
+            const member = friendGuests[index] ?? {guestName:'', phoneNumber:''};
+            return <div key={index} className="grid grid-cols-1 gap-3 rounded-lg border border-sand-200 bg-white p-3 sm:grid-cols-2">
+              <div><label className="mb-1 block text-xs font-semibold">Friend {index + 2} name <span className="text-danger-700">*</span></label><input value={member.guestName} onChange={e=>onFriendGuestChange(index,'guestName',e.target.value)} placeholder="Full name" className={inputBaseClass}/></div>
+              <div><label className="mb-1 block text-xs font-semibold">Friend {index + 2} phone <span className="text-danger-700">*</span></label><input type="tel" value={member.phoneNumber} onChange={e=>onFriendGuestChange(index,'phoneNumber',e.target.value)} placeholder="+91 98300 00000" className={inputBaseClass}/></div>
+            </div>;
+          })}
+        </section>
+      )}
 
       {/* 6. Number of Heads * */}
       <div>
