@@ -270,17 +270,17 @@ Deno.serve(async (req: Request) => {
     );
   }
 
-  let identityUpload: {bytes: Uint8Array; detected: DetectedImageType};
-  let addressUpload: {bytes: Uint8Array; detected: DetectedImageType};
+  let identityUpload: {bytes: Uint8Array; detected: DetectedImageType} | null = null;
+  let addressUpload: {bytes: Uint8Array; detected: DetectedImageType} | null = null;
   try {
-    identityUpload = await validateImageUpload(
-      formData.get('identity_proof'),
-      'Identity Proof',
-    );
-    addressUpload = await validateImageUpload(
-      formData.get('address_proof'),
-      'Address Proof',
-    );
+    const identityEntry = formData.get('identity_proof');
+    const addressEntry = formData.get('address_proof');
+    if (identityEntry !== null) {
+      identityUpload = await validateImageUpload(identityEntry, 'Identity Proof');
+    }
+    if (addressEntry !== null) {
+      addressUpload = await validateImageUpload(addressEntry, 'Address Proof');
+    }
   } catch (err) {
     const message =
       err instanceof Error ? err.message : 'Invalid verification document.';
@@ -310,34 +310,40 @@ Deno.serve(async (req: Request) => {
   }
 
   const checkinId = crypto.randomUUID();
-  const identityObjectPath = `${checkinId}/identity-proof.${identityUpload.detected.ext}`;
-  const addressObjectPath = `${checkinId}/address-proof.${addressUpload.detected.ext}`;
+  const identityObjectPath = identityUpload
+    ? `${checkinId}/identity-proof.${identityUpload.detected.ext}`
+    : null;
+  const addressObjectPath = addressUpload
+    ? `${checkinId}/address-proof.${addressUpload.detected.ext}`
+    : null;
   const uploadedPaths: string[] = [];
 
   try {
-    const {error: idUploadErr} = await supabaseAdmin.storage
-      .from(BUCKET_NAME)
-      .upload(identityObjectPath, identityUpload.bytes, {
-        contentType: identityUpload.detected.mime,
-        upsert: false,
-      });
-
-    if (idUploadErr) {
-      throw new Error(`Failed to upload Identity Proof: ${idUploadErr.message}`);
+    if (identityUpload && identityObjectPath) {
+      const {error: idUploadErr} = await supabaseAdmin.storage
+        .from(BUCKET_NAME)
+        .upload(identityObjectPath, identityUpload.bytes, {
+          contentType: identityUpload.detected.mime,
+          upsert: false,
+        });
+      if (idUploadErr) {
+        throw new Error(`Failed to upload Identity Proof: ${idUploadErr.message}`);
+      }
+      uploadedPaths.push(identityObjectPath);
     }
-    uploadedPaths.push(identityObjectPath);
 
-    const {error: addrUploadErr} = await supabaseAdmin.storage
-      .from(BUCKET_NAME)
-      .upload(addressObjectPath, addressUpload.bytes, {
-        contentType: addressUpload.detected.mime,
-        upsert: false,
-      });
-
-    if (addrUploadErr) {
-      throw new Error(`Failed to upload Address Proof: ${addrUploadErr.message}`);
+    if (addressUpload && addressObjectPath) {
+      const {error: addrUploadErr} = await supabaseAdmin.storage
+        .from(BUCKET_NAME)
+        .upload(addressObjectPath, addressUpload.bytes, {
+          contentType: addressUpload.detected.mime,
+          upsert: false,
+        });
+      if (addrUploadErr) {
+        throw new Error(`Failed to upload Address Proof: ${addrUploadErr.message}`);
+      }
+      uploadedPaths.push(addressObjectPath);
     }
-    uploadedPaths.push(addressObjectPath);
 
     const {error: insertErr} = await supabaseAdmin
       .from('guest_checkins')
@@ -354,8 +360,8 @@ Deno.serve(async (req: Request) => {
         guest_type: guestType,
         checkin_date: checkinDate,
         checkout_date: checkoutDate,
-        identity_proof_path: `${BUCKET_NAME}/${identityObjectPath}`,
-        address_proof_path: `${BUCKET_NAME}/${addressObjectPath}`,
+        identity_proof_path: identityObjectPath ? `${BUCKET_NAME}/${identityObjectPath}` : null,
+        address_proof_path: addressObjectPath ? `${BUCKET_NAME}/${addressObjectPath}` : null,
       });
 
     if (insertErr) {
