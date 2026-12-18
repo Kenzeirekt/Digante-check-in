@@ -104,7 +104,7 @@ Deploy the `dist/` output to Vercel, Netlify, Cloudflare Pages, or any static ho
 2. Manually edit `Adults` and `Children` (verify negative values are blocked and total `< 1` triggers validation).
 3. Attempt to click **Next** with missing required fields, invalid phone number, invalid email, or a check-out date `<=` check-in date and verify inline errors block navigation.
 4. Advance to Step 2, click **Back**, and verify all Step 1 entries are preserved.
-5. Test uploading, previewing, replacing, and removing Identity Proof and Address Proof independently.
+5. Test uploading, previewing, replacing, and removing Identity Proof and Address Proof independently; also submit with neither image and with only one image.
 6. Submit the check-in and verify:
    - Duplicate clicks are blocked while submitting.
    - Images appear in Supabase Storage under `guest-documents/{checkin_id}/`.
