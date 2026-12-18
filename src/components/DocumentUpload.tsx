@@ -112,7 +112,7 @@ export function DocumentUpload({
           Guest Verification
         </h2>
         <p className="mt-1 text-sm text-ink-600">
-          You may upload identity and address proof images, or skip this step and submit without documents.
+          Please provide both identity proof and address proof images to complete guest verification.
         </p>
       </div>
 
@@ -153,7 +153,7 @@ export function DocumentUpload({
                     className="text-base font-semibold text-ink-900"
                   >
                     {card.title}{' '}
-                    <span className="text-ink-400 text-xs font-normal">(Optional)</span>
+                    <span className="text-danger-700 text-xs font-semibold">*</span>
                   </h3>
                   {hasFile && (
                     <span className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700">
@@ -316,7 +316,7 @@ export function DocumentUpload({
 
         <button
           type="submit"
-          disabled={isSubmitting}
+          disabled={isSubmitting || !documents.identityProof.file || !documents.addressProof.file}
           className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl bg-teal-700 px-6 py-3 text-base font-semibold text-white shadow-sm transition-colors hover:bg-teal-800 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 sm:w-auto sm:min-w-[220px]"
         >
           {isSubmitting ? (
