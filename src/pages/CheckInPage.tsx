@@ -208,7 +208,7 @@ export function CheckInPage() {
 
   function handleNext() {
     const step1Errors = validateStep1(formData);
-    if(formData.guestType==='Friend') { const needed=Math.max(0,formData.adults+formData.children-1); for(let i=0;i<needed;i++){const member=friendGuests[i]; if(!member?.guestName.trim()) step1Errors.guestName=`Name is required for Friend ${i+2}.`; else if(member.guestName.trim().length<2) step1Errors.guestName=`Friend ${i+2} name must be at least 2 characters.`; const phoneErr=validatePhoneNumber(member?.phoneNumber??''); if(phoneErr) step1Errors.phoneNumber=`Friend ${i+2}: ${phoneErr}`; }}
+    if(formData.guestType==='Friend') { const needed=Math.max(0,formData.adults+formData.children-1); for(let i=0;i<needed;i++){const member=friendGuests[i]; if(!member?.guestName.trim()||member.guestName.trim().length<2||validatePhoneNumber(member?.phoneNumber??'')) step1Errors.friendGuests='Please enter a valid name and phone number for every additional friend.'; }}
     if (Object.keys(step1Errors).length > 0) {
       setErrors(step1Errors);
       window.scrollTo({top: 0, behavior: 'smooth'});
@@ -306,7 +306,7 @@ export function CheckInPage() {
               onFieldChange={handleFieldChange}
               onClearError={handleClearError}
               friendGuests={friendGuests}
-              onFriendGuestChange={(index,field,value)=>setFriendGuests(prev=>{const next=[...prev];while(next.length<=index)next.push({guestName:'',phoneNumber:''});next[index]={...next[index],[field]:value};return next;})}
+              onFriendGuestChange={(index,field,value)=>{handleClearError('friendGuests');setFriendGuests(prev=>{const next=[...prev];while(next.length<=index)next.push({guestName:'',phoneNumber:''});next[index]={...next[index],[field]:value};return next;});}}
               onNext={handleNext}
             />
           )}
