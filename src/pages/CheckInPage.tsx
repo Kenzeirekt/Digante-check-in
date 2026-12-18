@@ -119,13 +119,18 @@ export function CheckInPage() {
     return () => { alive = false; listener.subscription.unsubscribe(); };
   }, []);
 
-  async function handleAdminLogin(email: string, password: string) {
+  async function handleAdminLogin(username: string, password: string) {
     if (!supabase) throw new Error('Authentication is not configured.');
-    const {data, error} = await supabase.auth.signInWithPassword({email,password});
-    if (error || !data.user) throw new Error('Incorrect admin email or password.');
+    // The public login name is mapped to the dedicated Supabase admin account.
+    // Supabase verifies the password; no password is stored in frontend code.
+    if (username.trim().toLowerCase() !== 'admin') {
+      throw new Error('Incorrect username or password.');
+    }
+    const {data, error} = await supabase.auth.signInWithPassword({email: 'admin@diganteresorts.com', password});
+    if (error || !data.user) throw new Error('Incorrect username or password.');
     if (data.user.app_metadata?.role !== 'admin') {
       await supabase.auth.signOut();
-      throw new Error('This account is not authorized for admin access.');
+      throw new Error('Incorrect username or password.');
     }
     setIsAdmin(true);
     setAdminEmail(data.user.email ?? email);
