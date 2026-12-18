@@ -2,6 +2,7 @@ import {createClient} from '@supabase/supabase-js';
 import type {
   CheckInSubmissionSuccess,
   DocumentsState,
+  GuestApplicant,
   GuestDetailsFormData,
   Room,
 } from '../types/checkin';
@@ -52,7 +53,8 @@ export async function fetchActiveRooms(): Promise<Room[]> {
 
 export async function submitGuestCheckIn(
   formData: GuestDetailsFormData,
-  documents: DocumentsState,
+  applicants: GuestApplicant[],
+  documents: DocumentsState[],
 ): Promise<CheckInSubmissionSuccess> {
   if (!isSupabaseConfigured) {
     throw new Error(
@@ -63,17 +65,15 @@ export async function submitGuestCheckIn(
   const payload = new FormData();
   payload.append('room_id', formData.roomId);
   payload.append('room_number', formData.roomNumber);
-  payload.append('guest_name', formData.guestName.trim());
-  payload.append('phone_number', formData.phoneNumber.trim());
-  payload.append('email', formData.email.trim());
-  payload.append('facebook', formData.facebook.trim());
-  payload.append('adults', String(formData.adults));
-  payload.append('children', String(formData.children));
   payload.append('guest_type', formData.guestType);
   payload.append('checkin_date', formData.checkinDate);
   payload.append('checkout_date', formData.checkoutDate);
-  if (documents.identityProof.file) payload.append('identity_proof', documents.identityProof.file);
-  if (documents.addressProof.file) payload.append('address_proof', documents.addressProof.file);
+  payload.append('applicants', JSON.stringify(applicants));
+  applicants.forEach((_,index)=>{
+    const docs=documents[index];
+    if(docs?.identityProof.file) payload.append(`identity_proof_${index}`,docs.identityProof.file);
+    if(docs?.addressProof.file) payload.append(`address_proof_${index}`,docs.addressProof.file);
+  });
 
   const endpoint = `${supabaseUrl.replace(/\/+$/, '')}/functions/v1/submit-checkin`;
 
