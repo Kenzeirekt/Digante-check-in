@@ -112,8 +112,7 @@ export function DocumentUpload({
           Guest Verification
         </h2>
         <p className="mt-1 text-sm text-ink-600">
-          Please upload the guest&apos;s identity proof and address proof to
-          complete check-in.
+          You may upload identity and address proof images, or skip this step and submit without documents.
         </p>
       </div>
 
@@ -154,7 +153,7 @@ export function DocumentUpload({
                     className="text-base font-semibold text-ink-900"
                   >
                     {card.title}{' '}
-                    <span className="text-danger-700">*</span>
+                    <span className="text-ink-400 text-xs font-normal">(Optional)</span>
                   </h3>
                   {hasFile && (
                     <span className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700">
