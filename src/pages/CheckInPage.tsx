@@ -126,7 +126,7 @@ export function CheckInPage() {
     if (username.trim().toLowerCase() !== 'admin') {
       throw new Error('Incorrect username or password.');
     }
-    const {data, error} = await supabase.auth.signInWithPassword({email: 'admin@diganteresorts.com', password});
+    const {data, error} = await supabase.auth.signInWithPassword({email: 'rajumukherjee@gmail.com', password});
     if (error || !data.user) throw new Error('Incorrect username or password.');
     if (data.user.app_metadata?.role !== 'admin') {
       await supabase.auth.signOut();
