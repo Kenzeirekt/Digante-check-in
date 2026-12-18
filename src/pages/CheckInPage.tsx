@@ -216,6 +216,8 @@ export function CheckInPage() {
     }
 
     setErrors({});
+    const applicantCount=formData.guestType==='Friend'?formData.adults+formData.children:1;
+    setDocuments(prev=>Array.from({length:applicantCount},(_,i)=>prev[i]??createEmptyDocuments()));
     setStep(2);
     window.scrollTo({top: 0, behavior: 'smooth'});
   }
