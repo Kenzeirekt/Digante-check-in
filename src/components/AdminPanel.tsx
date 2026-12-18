@@ -35,6 +35,11 @@ export function AdminPanel({email, onLogout}: {email: string; onLogout: () => vo
   const [error, setError] = useState('');
   const [image, setImage] = useState<{url: string; title: string} | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [roomFilter,setRoomFilter]=useState('');
+  const [typeFilter,setTypeFilter]=useState('All');
+  const [checkinFilter,setCheckinFilter]=useState('');
+  const [checkoutFilter,setCheckoutFilter]=useState('');
+  const filteredRecords=records.filter(r=>(!roomFilter||r.room_number.toLowerCase().includes(roomFilter.trim().toLowerCase()))&&(typeFilter==='All'||r.guest_type===typeFilter)&&(!checkinFilter||r.checkin_date===checkinFilter)&&(!checkoutFilter||r.checkout_date===checkoutFilter));
 
   const loadRecords = useCallback(async () => {
     if (!supabase) return;
@@ -84,7 +89,7 @@ export function AdminPanel({email, onLogout}: {email: string; onLogout: () => vo
         'Adults','Children','Guest Type','Check-in Date','Check-out Date','Submitted At',
         'Identity Proof Provided','Address Proof Provided',
       ];
-      const data = records.map(record => [
+      const data = filteredRecords.map(record => [
         record.id, record.room_number, record.guest_name, record.phone_number,
         record.email ?? '', record.facebook ?? '', record.adults, record.children,
         record.guest_type, excelDate(record.checkin_date), excelDate(record.checkout_date),
@@ -97,7 +102,7 @@ export function AdminPanel({email, onLogout}: {email: string; onLogout: () => vo
         {wch:10},{wch:10},{wch:14},{wch:16},{wch:16},{wch:24},{wch:23},{wch:23},
       ];
       worksheet['!rows'] = [{hpt:32}, ...data.map(() => ({hpt:22}))];
-      worksheet['!autofilter'] = {ref: XLSX.utils.encode_range({s:{r:0,c:0},e:{r:records.length,c:headers.length-1}})};
+      worksheet['!autofilter'] = {ref: XLSX.utils.encode_range({s:{r:0,c:0},e:{r:filteredRecords.length,c:headers.length-1}})};
       worksheet['!freeze'] = {xSplit:2,ySplit:1,topLeftCell:'C2',activePane:'bottomRight',state:'frozen'};
       const headerStyle = {
         font:{bold:true,color:{rgb:'FFFFFF'},sz:11},
@@ -144,26 +149,35 @@ export function AdminPanel({email, onLogout}: {email: string; onLogout: () => vo
         <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-teal-700">Digante Resorts</p><h2 className="mt-1 text-2xl font-semibold">Admin Dashboard</h2><p className="mt-1 text-sm text-ink-600">Signed in as {email}</p></div>
         <div className="flex flex-wrap gap-2">
           <button onClick={() => void loadRecords()} disabled={loading} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-sand-300 bg-white px-4 text-sm font-semibold hover:bg-sand-100 disabled:opacity-50"><RefreshCw className="h-4 w-4"/>Refresh</button>
-          <button onClick={() => void exportSpreadsheet()} disabled={exporting || loading || records.length === 0} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-teal-700 px-4 text-sm font-semibold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50"><FileSpreadsheet className="h-4 w-4"/>{exporting ? 'Preparing…' : 'Export Excel (.xlsx)'}</button>
+          <button onClick={() => void exportSpreadsheet()} disabled={exporting || loading || filteredRecords.length === 0} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-teal-700 px-4 text-sm font-semibold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50"><FileSpreadsheet className="h-4 w-4"/>{exporting ? 'Preparing…' : 'Export Excel (.xlsx)'}</button>
           <button onClick={onLogout} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-sand-300 bg-white px-4 text-sm font-semibold hover:bg-sand-100"><LogOut className="h-4 w-4"/>Sign out</button>
         </div>
       </div>
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <div className="rounded-2xl border border-sand-200 bg-white p-4"><p className="text-xs text-ink-600">Total check-ins</p><p className="mt-1 text-2xl font-semibold tabular-nums">{records.length}</p></div>
-        <div className="rounded-2xl border border-sand-200 bg-white p-4"><p className="text-xs text-ink-600">Adults</p><p className="mt-1 text-2xl font-semibold tabular-nums">{records.reduce((sum, row) => sum + row.adults, 0)}</p></div>
-        <div className="rounded-2xl border border-sand-200 bg-white p-4"><p className="text-xs text-ink-600">Children</p><p className="mt-1 text-2xl font-semibold tabular-nums">{records.reduce((sum, row) => sum + row.children, 0)}</p></div>
+        <div className="rounded-2xl border border-sand-200 bg-white p-4"><p className="text-xs text-ink-600">Total check-ins</p><p className="mt-1 text-2xl font-semibold tabular-nums">{filteredRecords.length}</p></div>
+        <div className="rounded-2xl border border-sand-200 bg-white p-4"><p className="text-xs text-ink-600">Adults</p><p className="mt-1 text-2xl font-semibold tabular-nums">{filteredRecords.reduce((sum, row) => sum + row.adults, 0)}</p></div>
+        <div className="rounded-2xl border border-sand-200 bg-white p-4"><p className="text-xs text-ink-600">Children</p><p className="mt-1 text-2xl font-semibold tabular-nums">{filteredRecords.reduce((sum, row) => sum + row.children, 0)}</p></div>
       </div>
       {error && <div role="alert" className="mb-4 rounded-xl border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700">{error}</div>}
+
+      <div className="mb-4 grid grid-cols-1 gap-3 rounded-2xl border border-sand-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
+        <label className="text-xs font-semibold text-ink-600">Room number<input value={roomFilter} onChange={e=>setRoomFilter(e.target.value)} placeholder="Search room…" className="mt-1 min-h-10 w-full rounded-lg border border-sand-300 px-3 text-sm font-normal text-ink-900"/></label>
+        <label className="text-xs font-semibold text-ink-600">Guest type<select value={typeFilter} onChange={e=>setTypeFilter(e.target.value)} className="mt-1 min-h-10 w-full rounded-lg border border-sand-300 bg-white px-3 text-sm font-normal text-ink-900"><option>All</option><option>Family</option><option>Friend</option></select></label>
+        <label className="text-xs font-semibold text-ink-600">Check-in date<input type="date" value={checkinFilter} onChange={e=>setCheckinFilter(e.target.value)} className="mt-1 min-h-10 w-full rounded-lg border border-sand-300 px-3 text-sm font-normal text-ink-900"/></label>
+        <label className="text-xs font-semibold text-ink-600">Check-out date<input type="date" value={checkoutFilter} onChange={e=>setCheckoutFilter(e.target.value)} className="mt-1 min-h-10 w-full rounded-lg border border-sand-300 px-3 text-sm font-normal text-ink-900"/></label>
+        <div className="sm:col-span-2 lg:col-span-4"><button onClick={()=>{setRoomFilter('');setTypeFilter('All');setCheckinFilter('');setCheckoutFilter('');}} className="text-xs font-semibold text-teal-800 underline">Clear filters</button><span className="ml-3 text-xs text-ink-500">Showing {filteredRecords.length} of {records.length} guest records. Excel export uses these filters.</span></div>
+      </div>
       <div className="overflow-hidden rounded-2xl border border-sand-200 bg-white">
-        {loading ? <div className="p-10 text-center text-sm text-ink-600">Loading guest records…</div> : records.length === 0 ? <div className="p-10 text-center text-sm text-ink-600">No guest check-ins have been submitted yet.</div> : (
+        {loading ? <div className="p-10 text-center text-sm text-ink-600">Loading guest records…</div> : filteredRecords.length === 0 ? <div className="p-10 text-center text-sm text-ink-600">No guest check-ins have been submitted yet.</div> : (
           <div className="overflow-x-auto"><table className="w-full min-w-[1160px] table-fixed text-left text-sm">
-            <colgroup><col className="w-[22%]"/><col className="w-[7%]"/><col className="w-[13%]"/><col className="w-[13%]"/><col className="w-[8%]"/><col className="w-[15%]"/><col className="w-[22%]"/></colgroup>
-            <thead className="bg-sand-100 text-xs uppercase tracking-wide text-ink-600"><tr>{['Guest / Contact','Room','Guests','Stay','Type','Submitted','Verification documents'].map(label => <th key={label} className="px-4 py-3 font-semibold">{label}</th>)}</tr></thead>
-            <tbody className="divide-y divide-sand-200">{records.map(record => <tr key={record.id} className="align-middle hover:bg-sand-50">
+            <colgroup><col className="w-[19%]"/><col className="w-[7%]"/><col className="w-[11%]"/><col className="w-[10%]"/><col className="w-[10%]"/><col className="w-[8%]"/><col className="w-[14%]"/><col className="w-[21%]"/></colgroup>
+            <thead className="bg-sand-100 text-xs uppercase tracking-wide text-ink-600"><tr>{['Guest / Contact','Room','Guests','Check-in','Check-out','Type','Submitted','Verification documents'].map(label => <th key={label} className="px-4 py-3 font-semibold">{label}</th>)}</tr></thead>
+            <tbody className="divide-y divide-sand-200">{filteredRecords.map(record => <tr key={record.id} className="align-middle hover:bg-sand-50">
               <td className="px-4 py-4"><p className="break-words font-semibold">{record.guest_name}</p><p className="mt-1 break-words text-xs text-ink-600">{record.phone_number}</p>{record.email && <p className="break-all text-xs text-ink-600">{record.email}</p>}{record.facebook && <p className="break-all text-xs text-ink-600">{record.facebook}</p>}</td>
               <td className="px-4 py-4 font-semibold">#{record.room_number}</td>
               <td className="px-4 py-4 text-xs">{record.adults} adults · {record.children} children</td>
-              <td className="px-4 py-4 text-xs"><span className="whitespace-nowrap">{record.checkin_date}</span><span className="my-1 block text-ink-400">to</span><span className="whitespace-nowrap">{record.checkout_date}</span></td>
+              <td className="px-4 py-4 whitespace-nowrap text-xs">{record.checkin_date}</td>
+              <td className="px-4 py-4 whitespace-nowrap text-xs">{record.checkout_date}</td>
               <td className="px-4 py-4">{record.guest_type}</td>
               <td className="px-4 py-4 text-xs">{new Date(record.created_at).toLocaleString('en-IN')}</td>
               <td className="px-4 py-4">
