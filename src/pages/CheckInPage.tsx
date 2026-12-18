@@ -17,6 +17,8 @@ import type {
 import {DocumentUpload} from '../components/DocumentUpload';
 import {GuestDetailsForm} from '../components/GuestDetailsForm';
 import {Header} from '../components/Header';
+import {AdminPanel} from '../components/AdminPanel';
+import {supabase} from '../lib/supabase';
 import {ProgressIndicator} from '../components/ProgressIndicator';
 import {SuccessScreen} from '../components/SuccessScreen';
 
@@ -45,6 +47,9 @@ function createEmptyDocuments(): DocumentsState {
 
 export function CheckInPage() {
   const [step, setStep] = useState<FormStep>(1);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [adminEmail, setAdminEmail] = useState('');
+  const [showAdminPanel, setShowAdminPanel] = useState(false);
   const [rooms, setRooms] = useState<Room[]>([]);
   const [roomsLoading, setRoomsLoading] = useState<boolean>(true);
   const [roomsError, setRoomsError] = useState<string | null>(null);
@@ -86,6 +91,52 @@ export function CheckInPage() {
   useEffect(() => {
     void loadRooms();
   }, [loadRooms]);
+
+  useEffect(() => {
+    if (!supabase) return;
+    let alive = true;
+    void supabase.auth.getSession().then(async ({data}) => {
+      const user = data.session?.user;
+      if (!alive) return;
+      if (user?.app_metadata?.role === 'admin') {
+        setIsAdmin(true);
+        setAdminEmail(user.email ?? 'Admin');
+      } else if (user) {
+        await supabase.auth.signOut();
+      }
+    });
+    const {data: listener} = supabase.auth.onAuthStateChange((_event, session) => {
+      const user = session?.user;
+      if (user?.app_metadata?.role === 'admin') {
+        setIsAdmin(true);
+        setAdminEmail(user.email ?? 'Admin');
+      } else {
+        setIsAdmin(false);
+        setAdminEmail('');
+        setShowAdminPanel(false);
+      }
+    });
+    return () => { alive = false; listener.subscription.unsubscribe(); };
+  }, []);
+
+  async function handleAdminLogin(email: string, password: string) {
+    if (!supabase) throw new Error('Authentication is not configured.');
+    const {data, error} = await supabase.auth.signInWithPassword({email,password});
+    if (error || !data.user) throw new Error('Incorrect admin email or password.');
+    if (data.user.app_metadata?.role !== 'admin') {
+      await supabase.auth.signOut();
+      throw new Error('This account is not authorized for admin access.');
+    }
+    setIsAdmin(true);
+    setAdminEmail(data.user.email ?? email);
+    setShowAdminPanel(true);
+  }
+
+  async function handleAdminLogout() {
+    if (supabase) await supabase.auth.signOut();
+    setIsAdmin(false); setAdminEmail(''); setShowAdminPanel(false);
+  }
+
 
   // Revoke any active object URLs on unmount to avoid mobile memory leaks
   useEffect(() => {
@@ -263,7 +314,8 @@ export function CheckInPage() {
 
   return (
     <div className="flex min-h-dvh flex-col bg-sand-50 text-ink-900">
-      <Header />
+      <Header isAdmin={isAdmin} adminEmail={adminEmail} onLogin={handleAdminLogin} onOpenAdmin={() => setShowAdminPanel(true)} onLogout={handleAdminLogout} />
+      {showAdminPanel && isAdmin ? <AdminPanel email={adminEmail} onLogout={() => void handleAdminLogout()} /> : <>
       <ProgressIndicator currentStep={step} />
 
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6 sm:px-8 sm:py-10">
@@ -314,6 +366,7 @@ export function CheckInPage() {
       <footer className="py-5 text-center text-xs text-ink-400">
         Digante Resorts · Mandarmoni, West Bengal
       </footer>
+      </>}
     </div>
   );
 }
