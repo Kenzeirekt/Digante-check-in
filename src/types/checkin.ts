@@ -46,6 +46,7 @@ export type FieldErrorKey =
   | 'email'
   | 'facebook'
   | 'heads'
+  | 'friendGuests'
   | 'adults'
   | 'children'
   | 'guestType'
