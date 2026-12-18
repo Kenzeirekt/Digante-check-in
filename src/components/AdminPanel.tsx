@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useState} from 'react';
 import {Download, Eye, FileSpreadsheet, Image as ImageIcon, LogOut, RefreshCw, X} from 'lucide-react';
+import * as XLSX from 'xlsx-js-style';
 import {supabase} from '../lib/supabase';
 
 type CheckIn = {
@@ -15,16 +16,17 @@ function objectPath(path: string | null): string | null {
   const prefix = 'guest-documents/';
   return path.startsWith(prefix) ? path.slice(prefix.length) : null;
 }
-function csvCell(value: unknown): string {
-  const text = value == null ? '' : String(value);
-  return '"' + text.replace(/"/g, '""') + '"';
-}
 async function signedUrl(path: string | null): Promise<string> {
   const key = objectPath(path);
   if (!supabase || !key) return '';
   const {data, error} = await supabase.storage.from('guest-documents').createSignedUrl(key, 86400);
   if (error) throw error;
   return data.signedUrl;
+}
+function excelDate(value: string): number | string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const [year, month, day] = value.split('-').map(Number);
+  return (Date.UTC(year, month - 1, day) - Date.UTC(1899, 11, 30)) / 86400000;
 }
 
 export function AdminPanel({email, onLogout}: {email: string; onLogout: () => void}) {
@@ -77,23 +79,60 @@ export function AdminPanel({email, onLogout}: {email: string; onLogout: () => vo
     if (!supabase || exporting) return;
     setExporting(true); setError('');
     try {
-      const rows = await Promise.all(records.map(async (record) => ({
-        ...record,
-        identity_proof_url: await signedUrl(record.identity_proof_path),
-        address_proof_url: await signedUrl(record.address_proof_path),
-      })));
-      const columns: (keyof typeof rows[number])[] = [
-        'id','room_number','guest_name','phone_number','email','facebook','adults','children',
-        'guest_type','checkin_date','checkout_date','created_at','identity_proof_path',
-        'address_proof_path','identity_proof_url','address_proof_url',
+      const headers = [
+        'Check-in ID','Room Number','Guest Name','Phone Number','Email','Facebook',
+        'Adults','Children','Guest Type','Check-in Date','Check-out Date','Submitted At',
+        'Identity Proof Provided','Address Proof Provided',
       ];
-      const csv = [columns.map(csvCell).join(','), ...rows.map(row => columns.map(column => csvCell(row[column])).join(','))].join('\r\n');
-      const blob = new Blob(['\uFEFF', csv], {type: 'text/csv;charset=utf-8;'});
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = `digante-guest-checkins-${new Date().toISOString().slice(0,10)}.csv`;
-      document.body.appendChild(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(url);
+      const data = records.map(record => [
+        record.id, record.room_number, record.guest_name, record.phone_number,
+        record.email ?? '', record.facebook ?? '', record.adults, record.children,
+        record.guest_type, excelDate(record.checkin_date), excelDate(record.checkout_date),
+        new Date(record.created_at).toLocaleString('en-IN', {dateStyle:'medium',timeStyle:'short'}),
+        record.identity_proof_path ? 'Yes' : 'No', record.address_proof_path ? 'Yes' : 'No',
+      ]);
+      const worksheet = XLSX.utils.aoa_to_sheet([headers, ...data]);
+      worksheet['!cols'] = [
+        {wch:38},{wch:13},{wch:25},{wch:19},{wch:30},{wch:28},
+        {wch:10},{wch:10},{wch:14},{wch:16},{wch:16},{wch:24},{wch:23},{wch:23},
+      ];
+      worksheet['!rows'] = [{hpt:32}, ...data.map(() => ({hpt:22}))];
+      worksheet['!autofilter'] = {ref: XLSX.utils.encode_range({s:{r:0,c:0},e:{r:records.length,c:headers.length-1}})};
+      worksheet['!freeze'] = {xSplit:2,ySplit:1,topLeftCell:'C2',activePane:'bottomRight',state:'frozen'};
+      const headerStyle = {
+        font:{bold:true,color:{rgb:'FFFFFF'},sz:11},
+        fill:{fgColor:{rgb:'155E59'}},
+        alignment:{horizontal:'center',vertical:'center',wrapText:true},
+        border:{bottom:{style:'medium',color:{rgb:'0F766E'}}},
+      };
+      const bodyStyle = {
+        font:{color:{rgb:'1F2937'},sz:10},
+        alignment:{vertical:'center',wrapText:true},
+        border:{bottom:{style:'thin',color:{rgb:'E7E5E4'}}},
+      };
+      for (let c=0;c<headers.length;c++) {
+        const cell=worksheet[XLSX.utils.encode_cell({r:0,c})];
+        if (cell) cell.s=headerStyle;
+      }
+      for (let r=1;r<=data.length;r++) {
+        for (let c=0;c<headers.length;c++) {
+          const ref=XLSX.utils.encode_cell({r,c});
+          const cell=worksheet[ref];
+          if (!cell) continue;
+          cell.s=bodyStyle;
+          if (c===9 || c===10) {
+            if (typeof cell.v==='number') cell.z='dd/mm/yyyy';
+            cell.s={...bodyStyle,alignment:{horizontal:'center',vertical:'center'}};
+          }
+          if (c===12 || c===13) {
+            cell.s={...bodyStyle,font:{bold:true,color:{rgb:cell.v==='Yes'?'166534':'991B1B'}},alignment:{horizontal:'center',vertical:'center'}};
+          }
+        }
+      }
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Guest Check-ins');
+      workbook.Props = {Title:'Digante Resorts Guest Check-ins',Subject:'Guest check-in records',Author:'Digante Resorts'};
+      XLSX.writeFile(workbook, `digante-guest-checkins-${new Date().toISOString().slice(0,10)}.xlsx`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Spreadsheet export failed.');
     } finally { setExporting(false); }
@@ -105,7 +144,7 @@ export function AdminPanel({email, onLogout}: {email: string; onLogout: () => vo
         <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-teal-700">Digante Resorts</p><h2 className="mt-1 text-2xl font-semibold">Admin Dashboard</h2><p className="mt-1 text-sm text-ink-600">Signed in as {email}</p></div>
         <div className="flex flex-wrap gap-2">
           <button onClick={() => void loadRecords()} disabled={loading} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-sand-300 bg-white px-4 text-sm font-semibold hover:bg-sand-100 disabled:opacity-50"><RefreshCw className="h-4 w-4"/>Refresh</button>
-          <button onClick={() => void exportSpreadsheet()} disabled={exporting || loading || records.length === 0} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-teal-700 px-4 text-sm font-semibold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50"><FileSpreadsheet className="h-4 w-4"/>{exporting ? 'Preparing…' : 'Export Excel CSV'}</button>
+          <button onClick={() => void exportSpreadsheet()} disabled={exporting || loading || records.length === 0} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-teal-700 px-4 text-sm font-semibold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50"><FileSpreadsheet className="h-4 w-4"/>{exporting ? 'Preparing…' : 'Export Excel (.xlsx)'}</button>
           <button onClick={onLogout} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-sand-300 bg-white px-4 text-sm font-semibold hover:bg-sand-100"><LogOut className="h-4 w-4"/>Sign out</button>
         </div>
       </div>
@@ -117,23 +156,33 @@ export function AdminPanel({email, onLogout}: {email: string; onLogout: () => vo
       {error && <div role="alert" className="mb-4 rounded-xl border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700">{error}</div>}
       <div className="overflow-hidden rounded-2xl border border-sand-200 bg-white">
         {loading ? <div className="p-10 text-center text-sm text-ink-600">Loading guest records…</div> : records.length === 0 ? <div className="p-10 text-center text-sm text-ink-600">No guest check-ins have been submitted yet.</div> : (
-          <div className="overflow-x-auto"><table className="w-full min-w-[1050px] text-left text-sm">
+          <div className="overflow-x-auto"><table className="w-full min-w-[1160px] table-fixed text-left text-sm">
+            <colgroup><col className="w-[22%]"/><col className="w-[7%]"/><col className="w-[13%]"/><col className="w-[13%]"/><col className="w-[8%]"/><col className="w-[15%]"/><col className="w-[22%]"/></colgroup>
             <thead className="bg-sand-100 text-xs uppercase tracking-wide text-ink-600"><tr>{['Guest / Contact','Room','Guests','Stay','Type','Submitted','Verification documents'].map(label => <th key={label} className="px-4 py-3 font-semibold">{label}</th>)}</tr></thead>
-            <tbody className="divide-y divide-sand-200">{records.map(record => <tr key={record.id} className="align-top hover:bg-sand-50">
-              <td className="px-4 py-4"><p className="font-semibold">{record.guest_name}</p><p className="mt-1 text-xs text-ink-600">{record.phone_number}</p>{record.email && <p className="text-xs text-ink-600">{record.email}</p>}{record.facebook && <p className="text-xs text-ink-600">{record.facebook}</p>}</td>
+            <tbody className="divide-y divide-sand-200">{records.map(record => <tr key={record.id} className="align-middle hover:bg-sand-50">
+              <td className="px-4 py-4"><p className="break-words font-semibold">{record.guest_name}</p><p className="mt-1 break-words text-xs text-ink-600">{record.phone_number}</p>{record.email && <p className="break-all text-xs text-ink-600">{record.email}</p>}{record.facebook && <p className="break-all text-xs text-ink-600">{record.facebook}</p>}</td>
               <td className="px-4 py-4 font-semibold">#{record.room_number}</td>
-              <td className="px-4 py-4 whitespace-nowrap">{record.adults} adults · {record.children} children</td>
-              <td className="px-4 py-4 whitespace-nowrap text-xs">{record.checkin_date}<br/>to {record.checkout_date}</td>
+              <td className="px-4 py-4 text-xs">{record.adults} adults · {record.children} children</td>
+              <td className="px-4 py-4 text-xs"><span className="whitespace-nowrap">{record.checkin_date}</span><span className="my-1 block text-ink-400">to</span><span className="whitespace-nowrap">{record.checkout_date}</span></td>
               <td className="px-4 py-4">{record.guest_type}</td>
-              <td className="px-4 py-4 whitespace-nowrap text-xs">{new Date(record.created_at).toLocaleString('en-IN')}</td>
-              <td className="px-4 py-4"><div className="flex flex-col gap-2">
-                {(['identity','address'] as ProofKind[]).map(kind => {const exists = Boolean(kind === 'identity' ? record.identity_proof_path : record.address_proof_path); const label = kind === 'identity' ? 'Identity' : 'Address'; return <div key={kind} className="flex items-center gap-2 whitespace-nowrap"><span className={`w-16 text-xs ${exists ? 'text-teal-800' : 'text-danger-700'}`}>{label}: {exists ? 'Ready' : 'Missing'}</span>{exists && <><button title={`Preview ${label} proof`} onClick={() => void inspectProof(record,kind)} className="rounded-lg border border-sand-300 p-2 hover:bg-sand-100"><Eye className="h-4 w-4"/></button><button title={`Download ${label} proof`} onClick={() => void downloadProof(record,kind)} className="rounded-lg border border-sand-300 p-2 hover:bg-sand-100"><Download className="h-4 w-4"/></button></>}</div>;})}
-              </div></td>
+              <td className="px-4 py-4 text-xs">{new Date(record.created_at).toLocaleString('en-IN')}</td>
+              <td className="px-4 py-4">
+                <div className="grid grid-cols-[minmax(92px,1fr)_40px_40px] items-center gap-x-2 gap-y-3">
+                  {(['identity','address'] as ProofKind[]).map(kind => {
+                    const exists=Boolean(kind==='identity'?record.identity_proof_path:record.address_proof_path);
+                    const label=kind==='identity'?'Identity proof':'Address proof';
+                    return <div key={kind} className="col-span-3 grid grid-cols-subgrid items-center gap-2">
+                      <span className={`text-xs font-medium ${exists?'text-teal-800':'text-danger-700'}`}>{label}: {exists?'Provided':'Missing'}</span>
+                      {exists ? <><button title={`Preview ${label}`} aria-label={`Preview ${label}`} onClick={()=>void inspectProof(record,kind)} className="flex h-10 w-10 items-center justify-center rounded-lg border border-sand-300 hover:bg-sand-100"><Eye className="h-4 w-4"/></button><button title={`Download ${label}`} aria-label={`Download ${label}`} onClick={()=>void downloadProof(record,kind)} className="flex h-10 w-10 items-center justify-center rounded-lg border border-sand-300 hover:bg-sand-100"><Download className="h-4 w-4"/></button></> : <span className="col-span-2 text-xs text-ink-400">—</span>}
+                    </div>;
+                  })}
+                </div>
+              </td>
             </tr>)}</tbody>
           </table></div>
         )}
       </div>
-      <p className="mt-3 text-xs text-ink-400">The CSV export opens in Excel and includes every submitted field plus private, time-limited document links (valid for 24 hours). Use the preview/download controls here to inspect documents securely.</p>
+      <p className="mt-3 text-xs text-ink-400">The Excel workbook includes guest details, correctly formatted stay dates, and Yes/No document indicators. Verification images remain available only through the secure preview and download controls above.</p>
       {image && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4" role="dialog" aria-modal="true" aria-label={image.title} onClick={() => setImage(null)}><div className="relative max-h-[90vh] w-full max-w-4xl rounded-2xl bg-white p-3 shadow-2xl" onClick={event => event.stopPropagation()}><div className="mb-3 flex items-center justify-between gap-3"><p className="text-sm font-semibold">{image.title}</p><button onClick={() => setImage(null)} aria-label="Close image preview" className="rounded-lg p-2 hover:bg-sand-100"><X className="h-5 w-5"/></button></div><img src={image.url} alt={image.title} className="mx-auto max-h-[75vh] max-w-full object-contain"/><a href={image.url} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-2 rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white"><ImageIcon className="h-4 w-4"/>Open original image</a></div></div>}
     </section>
   );
