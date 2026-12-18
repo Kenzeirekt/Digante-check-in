@@ -4,10 +4,13 @@ import {
   getTodayDateString,
   validateStep1,
   validateStep2,
+  validatePhoneNumber,
 } from '../lib/validation';
 import type {
   CheckInSubmissionSuccess,
   DocumentsState,
+  FriendGuestDetails,
+  GuestApplicant,
   FieldErrorKey,
   FieldErrors,
   FormStep,
@@ -57,9 +60,8 @@ export function CheckInPage() {
   const [formData, setFormData] = useState<GuestDetailsFormData>(
     createInitialFormData,
   );
-  const [documents, setDocuments] = useState<DocumentsState>(
-    createEmptyDocuments,
-  );
+  const [friendGuests, setFriendGuests] = useState<FriendGuestDetails[]>([]);
+  const [documents, setDocuments] = useState<DocumentsState[]>([createEmptyDocuments()]);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -67,7 +69,7 @@ export function CheckInPage() {
     useState<CheckInSubmissionSuccess | null>(null);
 
   const submitLockRef = useRef<boolean>(false);
-  const documentsRef = useRef<DocumentsState>(documents);
+  const documentsRef = useRef<DocumentsState[]>(documents);
   documentsRef.current = documents;
 
   const loadRooms = useCallback(async () => {
@@ -133,7 +135,7 @@ export function CheckInPage() {
       throw new Error('Incorrect username or password.');
     }
     setIsAdmin(true);
-    setAdminEmail(data.user.email ?? email);
+    setAdminEmail(data.user.email ?? username);
     setShowAdminPanel(true);
   }
 
@@ -147,12 +149,7 @@ export function CheckInPage() {
   useEffect(() => {
     return () => {
       const current = documentsRef.current;
-      if (current.identityProof.previewUrl) {
-        URL.revokeObjectURL(current.identityProof.previewUrl);
-      }
-      if (current.addressProof.previewUrl) {
-        URL.revokeObjectURL(current.addressProof.previewUrl);
-      }
+      current.forEach(doc => { if (doc.identityProof.previewUrl) URL.revokeObjectURL(doc.identityProof.previewUrl); if (doc.addressProof.previewUrl) URL.revokeObjectURL(doc.addressProof.previewUrl); });
     };
   }, []);
 
@@ -190,38 +187,16 @@ export function CheckInPage() {
     });
   }
 
-  function handleSelectDocument(
-    docKey: 'identityProof' | 'addressProof',
-    file: File,
-  ) {
+  function handleSelectDocument(index:number, docKey: 'identityProof' | 'addressProof', file: File) {
     const previewUrl = URL.createObjectURL(file);
-    setDocuments((prev) => {
-      const existingUrl = prev[docKey].previewUrl;
-      if (existingUrl) {
-        URL.revokeObjectURL(existingUrl);
-      }
-      return {
-        ...prev,
-        [docKey]: {file, previewUrl},
-      };
-    });
+    setDocuments(prev => { const next=[...prev]; while(next.length<=index) next.push(createEmptyDocuments()); const old=next[index][docKey].previewUrl; if(old) URL.revokeObjectURL(old); next[index]={...next[index],[docKey]:{file,previewUrl}}; return next; });
     setSubmitError(null);
   }
 
-  function handleRemoveDocument(docKey: 'identityProof' | 'addressProof') {
-    setDocuments((prev) => {
-      const existingUrl = prev[docKey].previewUrl;
-      if (existingUrl) {
-        URL.revokeObjectURL(existingUrl);
-      }
-      return {
-        ...prev,
-        [docKey]: {file: null, previewUrl: null},
-      };
-    });
-  }
+  function handleRemoveDocument(index:number, docKey: 'identityProof' | 'addressProof') { setDocuments(prev=>prev.map((item,i)=>{if(i!==index)return item; const old=item[docKey].previewUrl;if(old)URL.revokeObjectURL(old);return {...item,[docKey]:{file:null,previewUrl:null}};})); }
 
   function handleSetDocumentError(
+    _index:number,
     docKey: 'identityProof' | 'addressProof',
     message: string | undefined,
   ) {
@@ -233,6 +208,7 @@ export function CheckInPage() {
 
   function handleNext() {
     const step1Errors = validateStep1(formData);
+    if(formData.guestType==='Friend') { const needed=Math.max(0,formData.adults+formData.children-1); for(let i=0;i<needed;i++){const member=friendGuests[i]; if(!member?.guestName.trim()) step1Errors.guestName=`Name is required for Friend ${i+2}.`; else if(member.guestName.trim().length<2) step1Errors.guestName=`Friend ${i+2} name must be at least 2 characters.`; const phoneErr=validatePhoneNumber(member?.phoneNumber??''); if(phoneErr) step1Errors.phoneNumber=`Friend ${i+2}: ${phoneErr}`; }}
     if (Object.keys(step1Errors).length > 0) {
       setErrors(step1Errors);
       window.scrollTo({top: 0, behavior: 'smooth'});
@@ -251,6 +227,8 @@ export function CheckInPage() {
     window.scrollTo({top: 0, behavior: 'smooth'});
   }
 
+  const applicants:GuestApplicant[] = formData.guestType==='Friend' ? Array.from({length:formData.adults+formData.children},(_,i)=>({guestName:i===0?formData.guestName:friendGuests[i-1]?.guestName??'',phoneNumber:i===0?formData.phoneNumber:friendGuests[i-1]?.phoneNumber??'',email:i===0?formData.email:'',facebook:i===0?formData.facebook:'',adults:i<formData.adults?1:0,children:i<formData.adults?0:1})) : [{guestName:formData.guestName,phoneNumber:formData.phoneNumber,email:formData.email,facebook:formData.facebook,adults:formData.adults,children:formData.children}];
+
   async function handleSubmit() {
     if (submitLockRef.current || isSubmitting) {
       return;
@@ -264,11 +242,8 @@ export function CheckInPage() {
       return;
     }
 
-    const step2Errors = validateStep2(documents);
-    if (Object.keys(step2Errors).length > 0) {
-      setErrors(step2Errors);
-      return;
-    }
+    const missingIndex=applicants.findIndex((_,i)=>!documents[i]?.identityProof.file||!documents[i]?.addressProof.file);
+    if(missingIndex>=0){setSubmitError(`Please upload both identity and address proof for Guest ${missingIndex+1}.`);return;}
 
     submitLockRef.current = true;
     setIsSubmitting(true);
@@ -276,14 +251,8 @@ export function CheckInPage() {
     setErrors({});
 
     try {
-      const result = await submitGuestCheckIn(formData, documents);
-
-      if (documents.identityProof.previewUrl) {
-        URL.revokeObjectURL(documents.identityProof.previewUrl);
-      }
-      if (documents.addressProof.previewUrl) {
-        URL.revokeObjectURL(documents.addressProof.previewUrl);
-      }
+      const result = await submitGuestCheckIn(formData, applicants, documents.slice(0,applicants.length));
+      documents.forEach(doc=>{if(doc.identityProof.previewUrl)URL.revokeObjectURL(doc.identityProof.previewUrl);if(doc.addressProof.previewUrl)URL.revokeObjectURL(doc.addressProof.previewUrl);});
 
       setSubmittedRecord(result);
       setStep('success');
@@ -301,14 +270,10 @@ export function CheckInPage() {
   }
 
   function handleNewCheckIn() {
-    if (documents.identityProof.previewUrl) {
-      URL.revokeObjectURL(documents.identityProof.previewUrl);
-    }
-    if (documents.addressProof.previewUrl) {
-      URL.revokeObjectURL(documents.addressProof.previewUrl);
-    }
+    documents.forEach(doc=>{if(doc.identityProof.previewUrl)URL.revokeObjectURL(doc.identityProof.previewUrl);if(doc.addressProof.previewUrl)URL.revokeObjectURL(doc.addressProof.previewUrl);});
     setFormData(createInitialFormData());
-    setDocuments(createEmptyDocuments());
+    setDocuments([createEmptyDocuments()]);
+    setFriendGuests([]);
     setErrors({});
     setSubmitError(null);
     setSubmittedRecord(null);
@@ -338,12 +303,15 @@ export function CheckInPage() {
               onSelectRoom={handleSelectRoom}
               onFieldChange={handleFieldChange}
               onClearError={handleClearError}
+              friendGuests={friendGuests}
+              onFriendGuestChange={(index,field,value)=>setFriendGuests(prev=>{const next=[...prev];while(next.length<=index)next.push({guestName:'',phoneNumber:''});next[index]={...next[index],[field]:value};return next;})}
               onNext={handleNext}
             />
           )}
 
           {step === 2 && (
             <DocumentUpload
+              applicants={applicants}
               documents={documents}
               errors={errors}
               isSubmitting={isSubmitting}
