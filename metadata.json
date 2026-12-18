@@ -1,0 +1,6 @@
+{
+  "name": "Digante Resorts – Guest Check-In",
+  "description": "Mobile-friendly guest check-in application for Digante Resorts, Mandarmoni, West Bengal, India.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

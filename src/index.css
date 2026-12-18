@@ -1,0 +1,51 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Cormorant Garamond", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --color-sand-50: #FAF8F4;
+  --color-sand-100: #F4EFE6;
+  --color-sand-200: #E4DDD3;
+  --color-sand-300: #D2C7B8;
+  --color-teal-700: #0F5257;
+  --color-teal-800: #0B3D41;
+  --color-teal-900: #082D30;
+  --color-ink-900: #182625;
+  --color-ink-600: #526362;
+  --color-ink-400: #7A8A88;
+  --color-danger-700: #B42318;
+  --color-danger-50: #FEF3F2;
+  --color-danger-200: #FECDCA;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-sand-50);
+    color: var(--color-ink-900);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    min-height: 100dvh;
+    background-color: var(--color-sand-50);
+    color: var(--color-ink-900);
+  }
+
+  /* Ensure consistent date input appearance on iOS/Android mobile browsers */
+  input[type="date"] {
+    min-height: 48px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
