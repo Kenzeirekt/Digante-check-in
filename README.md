@@ -110,3 +110,30 @@ Deploy the `dist/` output to Vercel, Netlify, Cloudflare Pages, or any static ho
    - Images appear in Supabase Storage under `guest-documents/{checkin_id}/`.
    - The new row appears in `public.guest_checkins` with matching `room_id`, `room_number`, and document paths.
    - The confirmation screen appears and **New Check-In** resets the form cleanly.
+
+
+## Admin Dashboard
+
+The public check-in page includes an **Admin Login** entry point. Admin sign-in uses Supabase Auth email/password; there is no public registration form or shared password embedded in the frontend.
+
+### Provision the unified admin account
+
+1. In Supabase Dashboard, open **Authentication → Users** and create one email/password account for the resort admins. Share those credentials only through your internal secure channel.
+2. In **SQL Editor**, promote that exact account to admin using its Auth user UUID:
+   ```sql
+   UPDATE auth.users
+   SET raw_app_meta_data = COALESCE(raw_app_meta_data, '{}'::jsonb)
+     || '{"role":"admin"}'::jsonb
+   WHERE id = '<AUTH_USER_UUID>';
+   ```
+3. Sign out and sign in again so the refreshed session token contains the admin role claim.
+
+Only the server-controlled `app_metadata.role = admin` claim is accepted. User-editable metadata is not used for authorization. Database RLS and private Storage policies independently enforce access even if someone bypasses the UI.
+
+### Admin features
+
+- Browse submitted guest check-ins and contact/stay details.
+- Preview and download each private identity/address proof using short-lived signed links.
+- Export all submitted fields to an Excel-compatible CSV. The export also contains 24-hour signed links to the proof images; use the dashboard for secure preview/download after those links expire.
+
+Keep the admin credentials private and use a strong unique password. Do not put passwords or Supabase service-role keys in frontend code or Vercel `VITE_*` variables.
