@@ -23,6 +23,10 @@ export interface GuestDetailsFormData {
   checkoutDate: string;
 }
 
+export interface FriendGuestDetails { guestName: string; phoneNumber: string; }
+
+export interface GuestApplicant { guestName: string; phoneNumber: string; email: string; facebook: string; adults: number; children: number; }
+
 export interface DocumentSelection {
   file: File | null;
   previewUrl: string | null;
