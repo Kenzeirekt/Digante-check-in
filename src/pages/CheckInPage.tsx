@@ -19,7 +19,8 @@ import type {
 } from '../types/checkin';
 import {DocumentUpload} from '../components/DocumentUpload';
 import {GuestDetailsForm} from '../components/GuestDetailsForm';
-import {Header} from '../components/Header';
+import {AuthPortal} from '../components/AuthPortal';
+import {GuestHistory} from '../components/GuestHistory';
 import {AdminPanel} from '../components/AdminPanel';
 import {supabase} from '../lib/supabase';
 import {ProgressIndicator} from '../components/ProgressIndicator';
@@ -50,9 +51,12 @@ function createEmptyDocuments(): DocumentsState {
 
 export function CheckInPage() {
   const [step, setStep] = useState<FormStep>(1);
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [adminEmail, setAdminEmail] = useState('');
-  const [showAdminPanel, setShowAdminPanel] = useState(false);
+  const [accountRole,setAccountRole]=useState<string|null>(null);
+  const [accountEmail,setAccountEmail]=useState('');
+  const [authLoading,setAuthLoading]=useState(true);
+  const [showDashboard,setShowDashboard]=useState(true);
+  const [showHistory,setShowHistory]=useState(true);
+  const recoveryFlow=window.location.hash.includes('type=recovery')||new URLSearchParams(window.location.search).get('type')==='recovery';
   const [rooms, setRooms] = useState<Room[]>([]);
   const [roomsLoading, setRoomsLoading] = useState<boolean>(true);
   const [roomsError, setRoomsError] = useState<string | null>(null);
@@ -95,54 +99,25 @@ export function CheckInPage() {
   }, [loadRooms]);
 
   useEffect(() => {
-    if (!supabase) return;
-    let alive = true;
-    void supabase.auth.getSession().then(async ({data}) => {
-      const user = data.session?.user;
-      if (!alive) return;
-      if (user?.app_metadata?.role === 'admin') {
-        setIsAdmin(true);
-        setAdminEmail(user.email ?? 'Admin');
-      } else if (user) {
-        await supabase.auth.signOut();
-      }
+    if (!supabase) { setAuthLoading(false); return; }
+    let alive=true;
+    void supabase.auth.getSession().then(({data})=>{
+      if(!alive)return;
+      const user=data.session?.user;
+      if(user){setAccountRole(String(user.app_metadata?.role??'guest'));setAccountEmail(user.email??'');}
+      setAuthLoading(false);
     });
-    const {data: listener} = supabase.auth.onAuthStateChange((_event, session) => {
-      const user = session?.user;
-      if (user?.app_metadata?.role === 'admin') {
-        setIsAdmin(true);
-        setAdminEmail(user.email ?? 'Admin');
-      } else {
-        setIsAdmin(false);
-        setAdminEmail('');
-        setShowAdminPanel(false);
-      }
+    const {data:listener}=supabase.auth.onAuthStateChange((event,session)=>{
+      if(event==='PASSWORD_RECOVERY')return;
+      const user=session?.user;
+      if(user){setAccountRole(String(user.app_metadata?.role??'guest'));setAccountEmail(user.email??'');setShowDashboard(true);setShowHistory(true);}
+      else{setAccountRole(null);setAccountEmail('');setShowDashboard(true);setShowHistory(true);}
     });
-    return () => { alive = false; listener.subscription.unsubscribe(); };
+    return ()=>{alive=false;listener.subscription.unsubscribe();};
   }, []);
 
-  async function handleAdminLogin(username: string, password: string) {
-    if (!supabase) throw new Error('Authentication is not configured.');
-    // The public login name is mapped to the dedicated Supabase admin account.
-    // Supabase verifies the password; no password is stored in frontend code.
-    if (username.trim().toLowerCase() !== 'admin') {
-      throw new Error('Incorrect username or password.');
-    }
-    const {data, error} = await supabase.auth.signInWithPassword({email: 'rajumukherjee@gmail.com', password});
-    if (error || !data.user) throw new Error('Incorrect username or password.');
-    if (data.user.app_metadata?.role !== 'admin') {
-      await supabase.auth.signOut();
-      throw new Error('Incorrect username or password.');
-    }
-    setIsAdmin(true);
-    setAdminEmail(data.user.email ?? username);
-    setShowAdminPanel(true);
-  }
+  async function handleLogout(){if(supabase)await supabase.auth.signOut();setAccountRole(null);setAccountEmail('');setShowDashboard(true);}
 
-  async function handleAdminLogout() {
-    if (supabase) await supabase.auth.signOut();
-    setIsAdmin(false); setAdminEmail(''); setShowAdminPanel(false);
-  }
 
 
   // Revoke any active object URLs on unmount to avoid mobile memory leaks
@@ -284,64 +259,31 @@ export function CheckInPage() {
     window.scrollTo({top: 0, behavior: 'smooth'});
   }
 
+  if(authLoading&&!recoveryFlow)return <div className="flex min-h-dvh items-center justify-center bg-sand-50 text-sm text-ink-500">Checking your session…</div>;
+  if(!accountRole||recoveryFlow)return <AuthPortal />;
+
+  const isStaff=accountRole==='staff'||accountRole==='admin';
   return (
     <div className="flex min-h-dvh flex-col bg-sand-50 text-ink-900">
-      <Header isAdmin={isAdmin} adminEmail={adminEmail} onLogin={handleAdminLogin} onOpenAdmin={() => setShowAdminPanel(true)} onLogout={handleAdminLogout} />
-      {showAdminPanel && isAdmin ? <AdminPanel email={adminEmail} onLogout={() => void handleAdminLogout()} /> : <>
-      <ProgressIndicator currentStep={step} />
-
-      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6 sm:px-8 sm:py-10">
-        <div className="rounded-2xl border border-sand-200 bg-white p-5 shadow-xs sm:p-8">
-          {step === 1 && (
-            <GuestDetailsForm
-              formData={formData}
-              rooms={rooms}
-              roomsLoading={roomsLoading}
-              roomsError={roomsError}
-              errors={errors}
-              onRetryRooms={() => {
-                void loadRooms();
-              }}
-              onSelectRoom={handleSelectRoom}
-              onFieldChange={handleFieldChange}
-              onClearError={handleClearError}
-              friendGuests={friendGuests}
-              onFriendGuestChange={(index,field,value)=>{handleClearError('friendGuests');setFriendGuests(prev=>{const next=[...prev];while(next.length<=index)next.push({guestName:'',phoneNumber:''});next[index]={...next[index],[field]:value};return next;});}}
-              onNext={handleNext}
-            />
-          )}
-
-          {step === 2 && (
-            <DocumentUpload
-              applicants={applicants}
-              documents={documents}
-              errors={errors}
-              isSubmitting={isSubmitting}
-              submitError={submitError}
-              onSelectDocument={handleSelectDocument}
-              onRemoveDocument={handleRemoveDocument}
-              onSetDocumentError={handleSetDocumentError}
-              onClearError={handleClearError}
-              onBack={handleBack}
-              onSubmit={() => {
-                void handleSubmit();
-              }}
-            />
-          )}
-
-          {step === 'success' && submittedRecord && (
-            <SuccessScreen
-              submission={submittedRecord}
-              onNewCheckIn={handleNewCheckIn}
-            />
-          )}
+      <header className="border-b border-sand-200 bg-white">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-8">
+          <div><h1 className="font-display text-2xl font-semibold tracking-wide text-teal-800">DIGANTE RESORTS</h1><p className="text-xs text-ink-500">{isStaff?'Staff Check-In Portal':'Guest Check-In Portal'}</p></div>
+          <div className="flex flex-wrap items-center gap-2"><span className="hidden text-xs text-ink-500 sm:inline">{accountEmail}</span>{isStaff&&<button onClick={()=>{setShowDashboard(true);setShowHistory(false);}} className="min-h-10 rounded-xl border border-sand-300 px-3 text-sm font-semibold">Dashboard</button>}{!isStaff&&<button onClick={()=>setShowHistory(v=>!v)} className="min-h-10 rounded-xl border border-sand-300 px-3 text-sm font-semibold">{showHistory?'New check-in':'My check-ins'}</button>}<button onClick={()=>void handleLogout()} className="min-h-10 rounded-xl bg-teal-800 px-3 text-sm font-semibold text-white">Sign out</button></div>
         </div>
-      </main>
-
-      <footer className="py-5 text-center text-xs text-ink-400">
-        Digante Resorts · Mandarmoni, West Bengal
-      </footer>
-      </>}
+      </header>
+      {isStaff&&showDashboard ? <AdminPanel email={accountEmail} role={accountRole as 'staff'|'admin'} onLogout={handleLogout} onNewCheckIn={()=>setShowDashboard(false)}/> :
+       !isStaff&&showHistory ? <GuestHistory email={accountEmail} onNewCheckIn={()=>setShowHistory(false)}/> : <>
+        <ProgressIndicator currentStep={step} />
+        <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6 sm:px-8 sm:py-10">
+          <div className="rounded-2xl border border-sand-200 bg-white p-5 shadow-xs sm:p-8">
+            {step === 1 && <GuestDetailsForm formData={formData} rooms={rooms} roomsLoading={roomsLoading} roomsError={roomsError} errors={errors} onRetryRooms={()=>{void loadRooms();}} onSelectRoom={handleSelectRoom} onFieldChange={handleFieldChange} onClearError={handleClearError} friendGuests={friendGuests} onFriendGuestChange={(index,field,value)=>{handleClearError('friendGuests');setFriendGuests(prev=>{const next=[...prev];while(next.length<=index)next.push({guestName:'',phoneNumber:''});next[index]={...next[index],[field]:value};return next;});}} onNext={handleNext}/>}
+            {step === 2 && <DocumentUpload applicants={applicants} documents={documents} errors={errors} isSubmitting={isSubmitting} submitError={submitError} onSelectDocument={handleSelectDocument} onRemoveDocument={handleRemoveDocument} onSetDocumentError={handleSetDocumentError} onClearError={handleClearError} onBack={handleBack} onSubmit={()=>{void handleSubmit();}}/>}
+            {step === 'success' && submittedRecord && <SuccessScreen submission={submittedRecord} onNewCheckIn={handleNewCheckIn}/>}
+          </div>
+          {isStaff&&<div className="mt-4 text-center"><button onClick={()=>setShowDashboard(true)} className="text-sm font-semibold text-teal-800 underline">Return to staff dashboard</button></div>}
+        </main>
+        <footer className="py-5 text-center text-xs text-ink-400">Digante Resorts · Mandarmoni, West Bengal</footer>
+       </>}
     </div>
   );
 }
