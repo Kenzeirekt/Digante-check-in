@@ -53,6 +53,8 @@ export function AdminPanel({email,role,onLogout,onNewCheckIn}: {email:string;rol
   const [inviting,setInviting]=useState(false);
   const [inviteMessage,setInviteMessage]=useState('');
   const [inviteError,setInviteError]=useState('');
+  const [ownPassword,setOwnPassword]=useState('');
+  const [ownPasswordMessage,setOwnPasswordMessage]=useState('');
   const filteredRecords=records.filter(r=>(!roomFilter||r.room_number.toLowerCase().includes(roomFilter.trim().toLowerCase()))&&(typeFilter==='All'||r.guest_type===typeFilter)&&(!checkinFilter||r.checkin_date===checkinFilter)&&(!checkoutFilter||r.checkout_date===checkoutFilter));
 
   const loadRecords = useCallback(async () => {
@@ -125,6 +127,15 @@ export function AdminPanel({email,role,onLogout,onNewCheckIn}: {email:string;rol
       setStaffRows(result.staff??[]);
     }catch(err){setInviteError(err instanceof Error?err.message:'Unable to load staff accounts.');}
   }
+  async function changeOwnPassword(event:React.FormEvent){
+    event.preventDefault();if(!supabase||ownPassword.length<8)return;
+    try{const {data}=await supabase.auth.getSession();const token=data.session?.access_token;if(!token)throw new Error('Session expired.');
+      const response=await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/account-auth`,{method:'POST',headers:{'Content-Type':'application/json',apikey:import.meta.env.VITE_SUPABASE_ANON_KEY,Authorization:`Bearer ${token}`},body:JSON.stringify({action:'change-password',password:ownPassword})});
+      const result=await response.json();if(!response.ok)throw new Error(result.error??'Unable to change password.');
+      setOwnPassword('');setOwnPasswordMessage('Your password has been updated.');
+    }catch(err){setOwnPasswordMessage(err instanceof Error?err.message:'Unable to change password.');}
+  }
+
   async function resetStaffPassword(userId:string){
     if(!supabase)return;const password=resetPasswords[userId]??'';if(password.length<8){setInviteError('Use at least 8 characters for the new password.');return;}
     try{const {data}=await supabase.auth.getSession();const token=data.session?.access_token;if(!token)throw new Error('Session expired.');
@@ -215,7 +226,7 @@ export function AdminPanel({email,role,onLogout,onNewCheckIn}: {email:string;rol
   return (
     <section className="mx-auto w-full max-w-[1680px] flex-1 px-4 py-6 sm:px-6 xl:px-8 sm:py-10">
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-teal-700">Digante Resorts</p><h2 className="mt-1 text-2xl font-semibold">Admin Dashboard</h2><p className="mt-1 text-sm text-ink-600">Signed in as {email} · {role==='owner'?'OWNER':role==='admin'?'Administrator':'Staff'}</p></div>
+        <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-teal-700">Digante Resorts</p><h2 className="mt-1 text-2xl font-semibold">Admin Dashboard</h2><p className="mt-1 text-sm text-ink-600">Signed in · {role==='owner'?'OWNER':role==='admin'?'Administrator':'Staff'}</p></div>
         <div className="flex flex-wrap gap-2">
           <button onClick={onNewCheckIn} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-teal-800 px-4 text-sm font-semibold text-white hover:bg-teal-900">New guest check-in</button>
           <button onClick={() => void loadRecords()} disabled={loading} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-sand-300 bg-white px-4 text-sm font-semibold hover:bg-sand-100 disabled:opacity-50"><RefreshCw className="h-4 w-4"/>Refresh</button>
@@ -224,6 +235,11 @@ export function AdminPanel({email,role,onLogout,onNewCheckIn}: {email:string;rol
         </div>
       </div>
 
+      <form onSubmit={changeOwnPassword} className="mb-5 grid gap-3 rounded-2xl border border-sand-200 bg-white p-4 sm:grid-cols-[1fr_auto] sm:items-end">
+        <label className="text-xs font-semibold text-ink-600">Change your own password<input type="password" required minLength={8} value={ownPassword} onChange={e=>setOwnPassword(e.target.value)} placeholder="New password · at least 8 characters" className="mt-1 min-h-10 w-full rounded-lg border border-sand-300 px-3 text-sm font-normal text-ink-900"/></label>
+        <button type="submit" className="min-h-10 rounded-lg border border-sand-300 px-4 text-sm font-semibold">Update my password</button>
+        {ownPasswordMessage&&<p role="status" className="text-xs text-teal-800 sm:col-span-2">{ownPasswordMessage}</p>}
+      </form>
       <div className="flex min-w-0 flex-col gap-5 lg:flex-row lg:items-start">
         <aside className="w-full shrink-0 rounded-2xl border border-sand-200 bg-white p-3 lg:sticky lg:top-6 lg:w-60">
           <p className="px-3 pb-2 pt-1 text-[11px] font-bold uppercase tracking-[0.16em] text-ink-400">Dashboard navigation</p>
