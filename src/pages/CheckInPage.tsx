@@ -280,7 +280,7 @@ export function CheckInPage() {
   if(authLoading&&!recoveryFlow)return <div className="flex min-h-dvh items-center justify-center bg-sand-50 text-sm text-ink-500">Checking your session…</div>;
   if(!accountRole||recoveryFlow)return <AuthPortal />;
 
-  const isStaff=accountRole==='staff'||accountRole==='admin';
+  const isStaff=accountRole==='staff'||accountRole==='admin'||accountRole==='owner';
   return (
     <div className="flex min-h-dvh flex-col bg-sand-50 text-ink-900">
       <header className="border-b border-sand-200 bg-white">
@@ -289,7 +289,7 @@ export function CheckInPage() {
           <div className="flex flex-wrap items-center gap-2"><span className="hidden text-xs text-ink-500 sm:inline">{accountEmail}</span>{isStaff&&<button onClick={()=>{setShowDashboard(true);setShowHistory(false);}} className="min-h-10 rounded-xl border border-sand-300 px-3 text-sm font-semibold">Dashboard</button>}{!isStaff&&<button onClick={()=>setShowHistory(v=>!v)} className="min-h-10 rounded-xl border border-sand-300 px-3 text-sm font-semibold">{showHistory?'New check-in':'My check-ins'}</button>}<button onClick={()=>void handleLogout()} className="min-h-10 rounded-xl bg-teal-800 px-3 text-sm font-semibold text-white">Sign out</button></div>
         </div>
       </header>
-      {isStaff&&showDashboard ? <AdminPanel email={accountEmail} role={accountRole as 'staff'|'admin'} onLogout={handleLogout} onNewCheckIn={()=>setShowDashboard(false)}/> :
+      {isStaff&&showDashboard ? <AdminPanel email={accountEmail} role={accountRole as 'staff'|'admin'|'owner'} onLogout={handleLogout} onNewCheckIn={()=>setShowDashboard(false)}/> :
        !isStaff&&showHistory ? <GuestHistory email={accountEmail} onNewCheckIn={()=>setShowHistory(false)}/> : <>
         <ProgressIndicator currentStep={step} />
         <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6 sm:px-8 sm:py-10">
