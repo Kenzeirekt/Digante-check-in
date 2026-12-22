@@ -7,6 +7,8 @@ export interface Room {
   default_children: number;
   total_capacity: number | null;
   is_active: boolean;
+  isAvailable?: boolean;
+  unavailableReason?: string;
 }
 
 export interface GuestDetailsFormData {
