@@ -10,6 +10,19 @@ function validatePhone(raw:string):string|null{const n=raw.replace(/[\s\-().]/g,
 type Detected={mime:'image/jpeg'|'image/png'|'image/webp';ext:'jpg'|'png'|'webp'};
 function detect(bytes:Uint8Array):Detected|null{if(bytes.length<12)return null;if(bytes[0]===255&&bytes[1]===216&&bytes[2]===255)return {mime:'image/jpeg',ext:'jpg'};if(bytes[0]===137&&bytes[1]===80&&bytes[2]===78&&bytes[3]===71&&bytes[4]===13&&bytes[5]===10&&bytes[6]===26&&bytes[7]===10)return {mime:'image/png',ext:'png'};if(bytes[0]===82&&bytes[1]===73&&bytes[2]===70&&bytes[3]===70&&bytes[8]===87&&bytes[9]===69&&bytes[10]===66&&bytes[11]===80)return {mime:'image/webp',ext:'webp'};return null;}
 async function validateImage(entry:FormDataEntryValue|null,label:string){if(!(entry instanceof File))throw new Error(`${label} image is required.`);if(entry.size<=0)throw new Error(`${label} image file is empty.`);if(entry.size>MAX_FILE_SIZE_BYTES)throw new Error(`${label} image exceeds the 5 MB limit.`);const bytes=new Uint8Array(await entry.arrayBuffer());const detected=detect(bytes);if(!detected)throw new Error(`${label} must be a valid JPG, PNG, or WebP image.`);return {bytes,detected};}
+async function uploadObject(url:string,serviceKey:string,path:string,bytes:Uint8Array,mime:string){
+ const encodedPath=path.split('/').map(encodeURIComponent).join('/');
+ const controller=new AbortController();
+ const timer=setTimeout(()=>controller.abort(),30000);
+ try{
+  const response=await fetch(url+'/storage/v1/object/'+BUCKET_NAME+'/'+encodedPath,{method:'POST',headers:{apikey:serviceKey,Authorization:'Bearer '+serviceKey,'Content-Type':mime,'x-upsert':'false'},body:bytes,signal:controller.signal});
+  if(!response.ok){const detail=(await response.text()).slice(0,500);throw new Error(detail||'Storage returned HTTP '+response.status+'.');}
+ }catch(error){
+  if(error instanceof Error&&error.name==='AbortError')throw new Error('Document storage timed out after 30 seconds. Please retry with smaller images or a more stable connection.');
+  throw error;
+ }finally{clearTimeout(timer);}
+}
+
 
 Deno.serve(async(req:Request)=>{
  if(req.method==='OPTIONS')return new Response('ok',{headers:corsHeaders});
@@ -17,7 +30,7 @@ Deno.serve(async(req:Request)=>{
  const url=Deno.env.get('SUPABASE_URL'),serviceKey=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
  if(!url||!serviceKey)return jsonResponse({success:false,error:'Server configuration is incomplete.'},500);
  const authorization=req.headers.get('Authorization')??'';
- const bearer=authorization.match(/^Bearer\\s+(.+)$/i);
+ const bearer=authorization.match(/^Bearer\s+(.+)$/i);
  if(!bearer)return jsonResponse({success:false,error:'Sign in is required to submit a check-in.'},401);
  const db=createClient(url,serviceKey,{auth:{persistSession:false,autoRefreshToken:false}});
  const {data:authData,error:authError}=await db.auth.getUser(bearer[1]);
@@ -62,12 +75,11 @@ Deno.serve(async(req:Request)=>{
    const address=await validateImage(form.get(`address_proof_${guest.index}`),`Guest ${guest.index+1} address proof`);
    const identityPath=`${id}/identity-proof.${identity.detected.ext}`;
    const addressPath=`${id}/address-proof.${address.detected.ext}`;
-   const idUpload=await db.storage.from(BUCKET_NAME).upload(identityPath,identity.bytes,{contentType:identity.detected.mime,upsert:false});
-   if(idUpload.error)throw new Error(`Guest ${guest.index+1} identity upload failed: ${idUpload.error.message}`);
-   uploaded.push(identityPath);
-   const addressUpload=await db.storage.from(BUCKET_NAME).upload(addressPath,address.bytes,{contentType:address.detected.mime,upsert:false});
-   if(addressUpload.error)throw new Error(`Guest ${guest.index+1} address upload failed: ${addressUpload.error.message}`);
-   uploaded.push(addressPath);
+   await Promise.all([
+    uploadObject(url,serviceKey,identityPath,identity.bytes,identity.detected.mime).catch(error=>{throw new Error(`Guest ${guest.index+1} identity upload failed: ${error instanceof Error?error.message:String(error)}`);}),
+    uploadObject(url,serviceKey,addressPath,address.bytes,address.detected.mime).catch(error=>{throw new Error(`Guest ${guest.index+1} address upload failed: ${error instanceof Error?error.message:String(error)}`);})
+   ]);
+   uploaded.push(identityPath,addressPath);
    rows.push({id,room_id:room.id,room_number:room.room_number,user_id:accountRole==='guest'?authData.user.id:null,created_by:authData.user.id,guest_name:guest.guest_name,phone_number:guest.phone_number,email:guest.email||null,facebook:guest.facebook||null,adults:guest.adults,children:guest.children,guest_type:guestType,checkin_date:checkinDate,checkout_date:checkoutDate,identity_proof_path:`${BUCKET_NAME}/${identityPath}`,address_proof_path:`${BUCKET_NAME}/${addressPath}`});
   }
   const {error:insertError}=await db.from('guest_checkins').insert(rows);
