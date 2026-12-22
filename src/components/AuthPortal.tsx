@@ -4,7 +4,7 @@ import {supabase} from '../lib/supabase';
 
 type View='login'|'signup'|'forgot'|'reset';
 export function AuthPortal(){
- const [view,setView]=useState<View>('login');
+ const [view,setView]=useState<View>(()=>window.location.hash.includes('type=invite')?'reset':'login');
  const [fullName,setFullName]=useState('');
  const [phone,setPhone]=useState('');
  const [email,setEmail]=useState('');
@@ -16,6 +16,7 @@ export function AuthPortal(){
  const [error,setError]=useState('');
  const [notice,setNotice]=useState('');
  useEffect(()=>{
+  if(window.location.hash.includes('type=invite'))setNotice('Set a password to activate your resort staff account.');
   if(!supabase)return;
   const {data}=supabase.auth.onAuthStateChange((event)=>{
    if(event==='PASSWORD_RECOVERY'){setView('reset');setPassword('');setConfirmPassword('');setError('');setNotice('Choose a new password for your account.');}
@@ -50,6 +51,7 @@ export function AuthPortal(){
     const {error:authError}=await supabase.auth.updateUser({password});
     if(authError)throw authError;
     setNotice('Password updated. You are now signed in.');
+    window.history.replaceState(null,'',window.location.pathname+window.location.search);
     setView('login');setAttempts(0);setPassword('');setConfirmPassword('');
    }
   }catch(err){setError(err instanceof Error?err.message:'Something went wrong. Please try again.');}
