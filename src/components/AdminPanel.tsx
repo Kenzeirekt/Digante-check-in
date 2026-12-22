@@ -10,6 +10,7 @@ type CheckIn = {
   identity_proof_path: string | null; address_proof_path: string | null; created_at: string;
 };
 type ProofKind = 'identity' | 'address';
+type RoomRow = {id:string;room_number:string;default_adults:number;default_children:number;total_capacity:number|null;is_active:boolean};
 
 function objectPath(path: string | null): string | null {
   if (!path) return null;
@@ -31,6 +32,10 @@ function excelDate(value: string): number | string {
 
 export function AdminPanel({email,role,onLogout,onNewCheckIn}: {email:string;role:'staff'|'admin';onLogout:()=>void;onNewCheckIn:()=>void}) {
   const [records, setRecords] = useState<CheckIn[]>([]);
+  const [rooms,setRooms]=useState<RoomRow[]>([]);
+  const [roomsLoading,setRoomsLoading]=useState(false);
+  const [roomsError,setRoomsError]=useState('');
+  const [roomSavingId,setRoomSavingId]=useState<string|null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [image, setImage] = useState<{url: string; title: string} | null>(null);
