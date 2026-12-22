@@ -36,7 +36,7 @@ Deno.serve(async(req:Request)=>{
  const {data:authData,error:authError}=await db.auth.getUser(bearer[1]);
  if(authError||!authData.user)return jsonResponse({success:false,error:'Your session is invalid or expired. Please sign in again.'},401);
  const accountRole=String(authData.user.app_metadata?.role??'');
- if(!['guest','staff','admin'].includes(accountRole))return jsonResponse({success:false,error:'This account is not authorized to submit check-ins.'},403);
+ if(!['guest','staff','admin','owner'].includes(accountRole))return jsonResponse({success:false,error:'This account is not authorized to submit check-ins.'},403);
  let form:FormData;try{form=await req.formData();}catch{return jsonResponse({success:false,error:'Invalid multipart form payload.'},400);}
  const roomId=sanitizeText(form.get('room_id'));
  const guestType=sanitizeText(form.get('guest_type'));
