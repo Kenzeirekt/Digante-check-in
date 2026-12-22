@@ -25,7 +25,7 @@ function compareRoomNumbers(a: string, b: string): number {
   return a.localeCompare(b, undefined, {numeric: true, sensitivity: 'base'});
 }
 
-export async function fetchActiveRooms(): Promise<Room[]> {
+export async function fetchActiveRooms(checkinDate?: string, checkoutDate?: string): Promise<Room[]> {
   if (!supabase || !isSupabaseConfigured) {
     throw new Error(
       'Supabase connection is not configured. Please set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in your environment.',
@@ -35,7 +35,6 @@ export async function fetchActiveRooms(): Promise<Room[]> {
   const {data, error} = await supabase
     .from('rooms')
     .select('id, room_number, default_adults, default_children, total_capacity, is_active')
-    .eq('is_active', true)
     .order('room_number', {ascending: true});
 
   if (error) {
@@ -48,7 +47,20 @@ export async function fetchActiveRooms(): Promise<Room[]> {
     );
   }
 
-  return [...(data as Room[])].sort((a, b) => compareRoomNumbers(a.room_number, b.room_number));
+  let unavailableIds = new Set<string>();
+  if (checkinDate && checkoutDate && checkoutDate > checkinDate) {
+    const {data: conflicts, error: availabilityError} = await supabase.rpc('get_unavailable_room_ids', {
+      p_checkin: checkinDate,
+      p_checkout: checkoutDate,
+    });
+    if (availabilityError) throw new Error('Unable to verify room availability: ' + availabilityError.message);
+    unavailableIds = new Set((conflicts ?? []).map((row: {room_id: string}) => row.room_id));
+  }
+  return [...(data as Room[])].map(room => ({
+    ...room,
+    isAvailable: room.is_active && !unavailableIds.has(room.id),
+    unavailableReason: !room.is_active ? 'Marked unavailable by resort staff' : unavailableIds.has(room.id) ? 'Already booked for these dates' : undefined,
+  })).sort((a, b) => compareRoomNumbers(a.room_number, b.room_number));
 }
 
 export async function submitGuestCheckIn(
