@@ -29,7 +29,7 @@ function excelDate(value: string): number | string {
   return (Date.UTC(year, month - 1, day) - Date.UTC(1899, 11, 30)) / 86400000;
 }
 
-export function AdminPanel({email, onLogout}: {email: string; onLogout: () => void}) {
+export function AdminPanel({email,role,onLogout,onNewCheckIn}: {email:string;role:'staff'|'admin';onLogout:()=>void;onNewCheckIn:()=>void}) {
   const [records, setRecords] = useState<CheckIn[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -39,6 +39,11 @@ export function AdminPanel({email, onLogout}: {email: string; onLogout: () => vo
   const [typeFilter,setTypeFilter]=useState('All');
   const [checkinFilter,setCheckinFilter]=useState('');
   const [checkoutFilter,setCheckoutFilter]=useState('');
+  const [staffName,setStaffName]=useState('');
+  const [staffEmail,setStaffEmail]=useState('');
+  const [inviting,setInviting]=useState(false);
+  const [inviteMessage,setInviteMessage]=useState('');
+  const [inviteError,setInviteError]=useState('');
   const filteredRecords=records.filter(r=>(!roomFilter||r.room_number.toLowerCase().includes(roomFilter.trim().toLowerCase()))&&(typeFilter==='All'||r.guest_type===typeFilter)&&(!checkinFilter||r.checkin_date===checkinFilter)&&(!checkoutFilter||r.checkout_date===checkoutFilter));
 
   const loadRecords = useCallback(async () => {
@@ -78,6 +83,22 @@ export function AdminPanel({email, onLogout}: {email: string; onLogout: () => vo
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to download document.');
     }
+  }
+
+
+  async function inviteStaff(event:React.FormEvent){
+    event.preventDefault();if(!supabase||role!=='admin')return;
+    setInviting(true);setInviteMessage('');setInviteError('');
+    try{
+      const {data}=await supabase.auth.getSession();
+      const token=data.session?.access_token;
+      if(!token)throw new Error('Your admin session has expired. Please sign in again.');
+      const response=await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/invite-staff`,{method:'POST',headers:{'Content-Type':'application/json',apikey:import.meta.env.VITE_SUPABASE_ANON_KEY,Authorization:`Bearer ${token}`},body:JSON.stringify({email:staffEmail.trim(),fullName:staffName.trim()})});
+      const result=await response.json();
+      if(!response.ok||!result.success)throw new Error(result.error??'Unable to send staff invitation.');
+      setInviteMessage(`Invitation sent to ${staffEmail.trim()}.`);setStaffName('');setStaffEmail('');
+    }catch(err){setInviteError(err instanceof Error?err.message:'Unable to invite staff.');}
+    finally{setInviting(false);}
   }
 
   async function exportSpreadsheet() {
@@ -146,13 +167,22 @@ export function AdminPanel({email, onLogout}: {email: string; onLogout: () => vo
   return (
     <section className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-8 sm:py-10">
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-teal-700">Digante Resorts</p><h2 className="mt-1 text-2xl font-semibold">Admin Dashboard</h2><p className="mt-1 text-sm text-ink-600">Signed in as {email}</p></div>
+        <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-teal-700">Digante Resorts</p><h2 className="mt-1 text-2xl font-semibold">Admin Dashboard</h2><p className="mt-1 text-sm text-ink-600">Signed in as {email} · {role==='admin'?'Administrator':'Staff'}</p></div>
         <div className="flex flex-wrap gap-2">
+          <button onClick={onNewCheckIn} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-teal-800 px-4 text-sm font-semibold text-white hover:bg-teal-900">New guest check-in</button>
           <button onClick={() => void loadRecords()} disabled={loading} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-sand-300 bg-white px-4 text-sm font-semibold hover:bg-sand-100 disabled:opacity-50"><RefreshCw className="h-4 w-4"/>Refresh</button>
           <button onClick={() => void exportSpreadsheet()} disabled={exporting || loading || filteredRecords.length === 0} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-teal-700 px-4 text-sm font-semibold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50"><FileSpreadsheet className="h-4 w-4"/>{exporting ? 'Preparing…' : 'Export Excel (.xlsx)'}</button>
           <button onClick={onLogout} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-sand-300 bg-white px-4 text-sm font-semibold hover:bg-sand-100"><LogOut className="h-4 w-4"/>Sign out</button>
         </div>
       </div>
+
+      {role==='admin'&&<form onSubmit={inviteStaff} className="mb-4 grid grid-cols-1 items-end gap-3 rounded-2xl border border-sand-200 bg-white p-4 sm:grid-cols-[1fr_1fr_auto]">
+        <label className="text-xs font-semibold text-ink-600">New staff member name<input required minLength={2} value={staffName} onChange={e=>setStaffName(e.target.value)} placeholder="Full name" className="mt-1 min-h-10 w-full rounded-lg border border-sand-300 px-3 text-sm font-normal text-ink-900"/></label>
+        <label className="text-xs font-semibold text-ink-600">Staff email<input required type="email" value={staffEmail} onChange={e=>setStaffEmail(e.target.value)} placeholder="staff@diganteresorts.com" className="mt-1 min-h-10 w-full rounded-lg border border-sand-300 px-3 text-sm font-normal text-ink-900"/></label>
+        <button type="submit" disabled={inviting} className="min-h-10 rounded-lg bg-teal-800 px-4 text-sm font-semibold text-white disabled:opacity-60">{inviting?'Sending…':'Invite staff'}</button>
+        {inviteMessage&&<p role="status" className="text-sm text-teal-800 sm:col-span-3">{inviteMessage}</p>}
+        {inviteError&&<p role="alert" className="text-sm text-danger-700 sm:col-span-3">{inviteError}</p>}
+      </form>}
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
         <div className="rounded-2xl border border-sand-200 bg-white p-4"><p className="text-xs text-ink-600">Total check-ins</p><p className="mt-1 text-2xl font-semibold tabular-nums">{filteredRecords.length}</p></div>
         <div className="rounded-2xl border border-sand-200 bg-white p-4"><p className="text-xs text-ink-600">Adults</p><p className="mt-1 text-2xl font-semibold tabular-nums">{filteredRecords.reduce((sum, row) => sum + row.adults, 0)}</p></div>
