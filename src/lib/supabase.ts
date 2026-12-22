@@ -62,6 +62,9 @@ export async function submitGuestCheckIn(
     );
   }
 
+  const {data:sessionData}=await supabase?.auth.getSession() ?? {data:{session:null}};
+  const accessToken=sessionData.session?.access_token;
+  if(!accessToken) throw new Error('Please sign in before submitting a check-in.');
   const payload = new FormData();
   payload.append('room_id', formData.roomId);
   payload.append('room_number', formData.roomNumber);
@@ -83,7 +86,7 @@ export async function submitGuestCheckIn(
       method: 'POST',
       headers: {
         apikey: supabaseAnonKey,
-        Authorization: `Bearer ${supabaseAnonKey}`,
+        Authorization: `Bearer ${accessToken}`,
       },
       body: payload,
     });
