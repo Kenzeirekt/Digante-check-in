@@ -137,6 +137,14 @@ export function CheckInPage() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!formData.roomId || roomsLoading) return;
+    const current = rooms.find(room => room.id === formData.roomId);
+    if (current && (!current.is_active || current.isAvailable === false)) {
+      setFormData(prev => ({...prev, roomId: '', roomNumber: ''}));
+    }
+  }, [rooms, roomsLoading, formData.roomId]);
+
   function handleSelectRoom(room: Room) {
     if (!room.is_active || room.isAvailable === false) return;
     setFormData((prev) => ({
