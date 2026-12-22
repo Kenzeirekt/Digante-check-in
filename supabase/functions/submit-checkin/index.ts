@@ -50,6 +50,9 @@ Deno.serve(async(req:Request)=>{
  const {data:room,error:roomError}=await db.from('rooms').select('id,room_number,is_active').eq('id',roomId).eq('is_active',true).maybeSingle();
  if(roomError)return jsonResponse({success:false,error:'Unable to verify selected room.'},500);
  if(!room)return jsonResponse({success:false,error:'Selected room is no longer active or available.'},400);
+ const {data:overlap,error:overlapError}=await db.from('guest_checkins').select('id').eq('room_id',roomId).lt('checkin_date',checkoutDate).gt('checkout_date',checkinDate).limit(1).maybeSingle();
+ if(overlapError)return jsonResponse({success:false,error:'Unable to verify room booking dates. Please try again.'},500);
+ if(overlap)return jsonResponse({success:false,error:'This room has already been booked for some or all of the selected dates. Please choose another room or change your dates.'},409);
  const uploaded:string[]=[];
  const rows:Record<string,unknown>[]=[];
  try{
