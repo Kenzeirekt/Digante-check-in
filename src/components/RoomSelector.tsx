@@ -82,6 +82,7 @@ export function RoomSelector({
   }
 
   function handleSelect(room: Room) {
+    if (!room.is_active || room.isAvailable === false) return;
     onSelectRoom(room);
     setIsOpen(false);
     setSearchQuery('');
@@ -120,7 +121,7 @@ export function RoomSelector({
     } else if (event.key === 'Enter') {
       event.preventDefault();
       const target = filteredRooms[highlightedIndex];
-      if (target) {
+      if (target && target.is_active && target.isAvailable !== false) {
         handleSelect(target);
       }
     }
@@ -254,13 +255,14 @@ export function RoomSelector({
               >
                 {filteredRooms.length === 0 ? (
                   <li className="px-4 py-6 text-center text-sm text-ink-600">
-                    No active rooms match &ldquo;{searchQuery.trim()}&rdquo;.
+                    No rooms match &ldquo;{searchQuery.trim()}&rdquo;.
                   </li>
                 ) : (
                   filteredRooms.map((room, index) => {
                     const isSelected = room.id === selectedRoomId;
                     const isHighlighted = index === highlightedIndex;
                     const capacity = getCapacityCount(room);
+                    const unavailable = !room.is_active || room.isAvailable === false;
 
                     return (
                       <li
@@ -272,6 +274,8 @@ export function RoomSelector({
                           type="button"
                           onClick={() => handleSelect(room)}
                           onMouseEnter={() => setHighlightedIndex(index)}
+                          disabled={unavailable}
+                          title={room.unavailableReason}
                           className={`flex min-h-[48px] w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors ${
                             isSelected
                               ? 'bg-teal-700/10 text-teal-800'
@@ -301,6 +305,7 @@ export function RoomSelector({
                             <span className="hidden text-ink-400 sm:inline">
                               {room.default_adults}A · {room.default_children}C
                             </span>
+                            {unavailable && <span className="rounded-md bg-sand-200 px-2 py-1 font-semibold text-ink-500">{room.unavailableReason?.includes('booked') ? 'Booked' : 'Unavailable'}</span>}
                           </div>
                         </button>
                       </li>
