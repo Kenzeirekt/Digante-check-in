@@ -15,6 +15,7 @@ export function AuthPortal(){
  const [showPassword,setShowPassword]=useState(false);
  const [error,setError]=useState('');
  const [notice,setNotice]=useState('');
+ const [needsConfirmation,setNeedsConfirmation]=useState(false);
  useEffect(()=>{
   if(window.location.hash.includes('type=invite'))setNotice('Set a password to activate your resort staff account.');
   if(!supabase)return;
@@ -23,26 +24,37 @@ export function AuthPortal(){
   });
   return ()=>data.subscription.unsubscribe();
  },[]);
- function switchView(next:View){setView(next);setError('');setNotice('');setPassword('');setConfirmPassword('');}
+ function switchView(next:View){setView(next);setError('');setNotice('');setNeedsConfirmation(false);setPassword('');setConfirmPassword('');}
+ async function resendConfirmation(){
+  if(!supabase||!email.trim())return;
+  setBusy(true);setError('');setNotice('');
+  try{
+   const {error:resendError}=await supabase.auth.resend({type:'signup',email:email.trim().toLowerCase(),options:{emailRedirectTo:`${window.location.origin}/`}});
+   if(resendError)throw resendError;
+   setNotice('A new verification email has been requested. Check your inbox and spam folder.');
+   setNeedsConfirmation(false);
+  }catch(err){setError(err instanceof Error?err.message:'Unable to resend the verification email.');}
+  finally{setBusy(false);}
+ }
  async function submit(e:React.FormEvent){
   e.preventDefault();if(!supabase)return;
   setBusy(true);setError('');setNotice('');
   try{
    if(view==='login'){
     const {error:authError}=await supabase.auth.signInWithPassword({email:email.trim().toLowerCase(),password});
-    if(authError){setAttempts(v=>v+1);throw new Error('Email or password is incorrect. Please try again.');}
+    if(authError){setAttempts(v=>v+1);if(authError.code==='email_not_confirmed'){setNeedsConfirmation(true);throw new Error('Your email address has not been verified yet. Resend the confirmation email below, then try signing in again.');}throw new Error('Email or password is incorrect. Please try again.');}
     setAttempts(0);
    }else if(view==='signup'){
     if(fullName.trim().length<2)throw new Error('Please enter your full name.');
     if(password.length<8)throw new Error('Use a password with at least 8 characters.');
     if(password!==confirmPassword)throw new Error('The passwords do not match.');
-    const {data,error:authError}=await supabase.auth.signUp({email:email.trim().toLowerCase(),password,options:{data:{full_name:fullName.trim(),phone_number:phone.trim()},emailRedirectTo:window.location.origin}});
+    const {data,error:authError}=await supabase.auth.signUp({email:email.trim().toLowerCase(),password,options:{data:{full_name:fullName.trim(),phone_number:phone.trim()},emailRedirectTo:`${window.location.origin}/`}});
     if(authError)throw authError;
     if(data.session) setNotice('Your account has been created. You can now continue.');
     else setNotice('Account created. Check your email and confirm your address before signing in.');
     setView('login');setPassword('');setConfirmPassword('');
    }else if(view==='forgot'){
-    const {error:authError}=await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(),{redirectTo:window.location.origin});
+    const {error:authError}=await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(),{redirectTo:`${window.location.origin}/`});
     if(authError)throw authError;
     setNotice('If an account exists for that email, a password reset link has been sent.');
    }else{
@@ -67,8 +79,10 @@ export function AuthPortal(){
     {(view==='login'||view==='signup'||view==='reset')&&<div><label className="mb-1.5 block text-sm font-semibold">{view==='reset'?'New password':'Password'}</label><div className="relative"><input type={showPassword?'text':'password'} autoComplete={view==='login'?'current-password':'new-password'} required minLength={8} value={password} onChange={e=>setPassword(e.target.value)} className="min-h-12 w-full rounded-xl border border-sand-300 px-4 pr-12 outline-none focus:border-teal-700" placeholder="At least 8 characters"/><button type="button" onClick={()=>setShowPassword(v=>!v)} aria-label={showPassword?'Hide password':'Show password'} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-2 text-ink-500">{showPassword?<EyeOff className="h-4 w-4"/>:<Eye className="h-4 w-4"/>}</button></div></div>}
     {(view==='signup'||view==='reset')&&<div><label className="mb-1.5 block text-sm font-semibold">Confirm password</label><input type="password" autoComplete="new-password" required minLength={8} value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} className="min-h-12 w-full rounded-xl border border-sand-300 px-4 outline-none focus:border-teal-700" placeholder="Enter password again"/></div>}
     {error&&<p role="alert" className="rounded-xl border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700">{error}</p>}
+    {needsConfirmation&&view==='login'&&<div className="rounded-xl border border-amber-200 bg-amber-50 p-3"><p className="text-sm font-semibold text-amber-900">Email verification required</p><p className="mt-1 text-xs text-amber-800">This account exists, but its email address has not been confirmed.</p><button type="button" onClick={()=>void resendConfirmation()} disabled={busy} className="mt-2 text-sm font-semibold text-teal-800 underline disabled:opacity-50">Resend verification email</button></div>}
     {notice&&<p role="status" className="rounded-xl border border-teal-200 bg-teal-50 p-3 text-sm text-teal-800">{notice}</p>}
-    {view==='login'&&attempts>=3&&<div className="rounded-xl border border-amber-200 bg-amber-50 p-3"><p className="text-sm font-semibold text-amber-900">Having trouble signing in?</p><p className="mt-1 text-xs text-amber-800">You've had three unsuccessful attempts. You can reset your password using your email.</p><button type="button" onClick={()=>switchView('forgot')} className="mt-2 text-sm font-semibold text-teal-800 underline">Forgot password?</button></div>}
+    {view==='login'&&<button type="button" onClick={()=>switchView('forgot')} className="block text-sm font-semibold text-teal-800 underline">Forgot password?</button>}
+    {view==='login'&&attempts>=3&&<div className="rounded-xl border border-amber-200 bg-amber-50 p-3"><p className="text-sm font-semibold text-amber-900">Having trouble signing in?</p><p className="mt-1 text-xs text-amber-800">You've had three unsuccessful attempts. You can reset your password using your email.</p><button type="button" onClick={()=>switchView('forgot')} className="mt-2 text-sm font-semibold text-teal-800 underline">Reset password by email</button></div>}
     <button type="submit" disabled={busy||!supabase} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-teal-800 px-4 font-semibold text-white hover:bg-teal-900 disabled:opacity-60">{view==='login'?<LogIn className="h-4 w-4"/>:view==='signup'?<UserPlus className="h-4 w-4"/>:<KeyRound className="h-4 w-4"/>}{busy?'Please wait…':view==='login'?'Sign in':view==='signup'?'Create account':view==='forgot'?'Send reset link':'Update password'}</button>
    </form>
    <div className="mt-5 flex flex-col items-center gap-3 text-sm">
