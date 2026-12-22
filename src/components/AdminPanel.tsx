@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useState} from 'react';
-import {Download, Eye, FileSpreadsheet, Image as ImageIcon, LogOut, RefreshCw, X} from 'lucide-react';
+import {Download, Eye, FileSpreadsheet, Image as ImageIcon, LogOut, RefreshCw, Save, X} from 'lucide-react';
 import * as XLSX from 'xlsx-js-style';
 import {supabase} from '../lib/supabase';
 
@@ -63,6 +63,27 @@ export function AdminPanel({email,role,onLogout,onNewCheckIn}: {email:string;rol
   }, []);
 
   useEffect(() => { void loadRecords(); }, [loadRecords]);
+  const loadRooms = useCallback(async () => {
+    if (!supabase) return;
+    setRoomsLoading(true); setRoomsError('');
+    const {data,error:queryError}=await supabase.from('rooms').select('id,room_number,default_adults,default_children,total_capacity,is_active').order('room_number',{ascending:true});
+    if(queryError)setRoomsError(queryError.message); else setRooms((data??[]) as RoomRow[]);
+    setRoomsLoading(false);
+  }, []);
+  useEffect(() => { if(role==='admin') void loadRooms(); }, [role,loadRooms]);
+  function updateRoomDraft(id:string,field:'room_number'|'default_adults'|'default_children'|'is_active',value:string|number|boolean) {
+    setRooms(current=>current.map(room=>room.id===id?{...room,[field]:value}:room));
+  }
+  async function saveRoom(room:RoomRow) {
+    if(!supabase||role!=='admin'||roomSavingId)return;
+    const roomNumber=room.room_number.trim();
+    if(!roomNumber){setRoomsError('Room number cannot be empty.');return;}
+    if(!Number.isInteger(room.default_adults)||room.default_adults<0||!Number.isInteger(room.default_children)||room.default_children<0){setRoomsError('Accommodation defaults must be whole numbers of zero or more.');return;}
+    setRoomSavingId(room.id);setRoomsError('');
+    const {data,error:saveError}=await supabase.from('rooms').update({room_number:roomNumber,default_adults:room.default_adults,default_children:room.default_children,is_active:room.is_active}).eq('id',room.id).select('id,room_number,default_adults,default_children,total_capacity,is_active').single();
+    if(saveError)setRoomsError(saveError.message); else setRooms(current=>current.map(item=>item.id===room.id?data as RoomRow:item));
+    setRoomSavingId(null);
+  }
 
   async function inspectProof(record: CheckIn, kind: ProofKind) {
     try {
