@@ -10,9 +10,8 @@ A clean, mobile-friendly two-step guest check-in web application built for **Dig
 - **Step 2 – Guest Verification Documents**: Captures mandatory **Identity Proof** and **Address Proof** images using either a mobile device camera or file/gallery picker, previews images locally, and submits the complete form to a secure Supabase Edge Function (`submit-checkin`).
 - **Privacy & Row Level Security**:
   - Only `VITE_SUPABASE_URL` and the public `VITE_SUPABASE_ANON_KEY` are used in the frontend.
-  - Anonymous users can only `SELECT` active rooms (`is_active = true`) from `rooms`.
-  - Anonymous users cannot read or write `guest_checkins` directly, and cannot access the private `guest-documents` Storage bucket.
-  - The `submit-checkin` Edge Function validates all inputs and image magic bytes server-side, uploads documents to `guest-documents/{checkin_id}/identity-proof.<ext>` and `guest-documents/{checkin_id}/address-proof.<ext>`, and inserts the guest record with automatic storage cleanup if insertion fails.
+  - Unauthenticated visitors cannot submit check-ins. Guests, staff, and admins must sign in; guests can read only records linked to their own account, while staff/admin roles can read resort-wide records under RLS.
+  - The JWT-protected `submit-checkin` Edge Function validates the signed-in account, all inputs, and image magic bytes server-side, uploads documents to `guest-documents/{checkin_id}/identity-proof.<ext>` and `guest-documents/{checkin_id}/address-proof.<ext>`, and inserts the guest record with automatic storage cleanup if insertion fails.
 
 ---
 
@@ -49,18 +48,19 @@ VALUES
 ON CONFLICT (room_number) DO NOTHING;
 ```
 
-### 4. Deploy the `submit-checkin` Edge Function
+### 4. Deploy the Edge Functions
 
 Install the [Supabase CLI](https://supabase.com/docs/guides/cli), link your project, and deploy the Edge Function:
 
 ```bash
 supabase login
 supabase link --project-ref <your-project-ref>
-supabase functions deploy submit-checkin --no-verify-jwt
+supabase functions deploy submit-checkin
+supabase functions deploy invite-staff
 ```
 
 > Supabase automatically injects `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` into deployed Edge Functions—never add the service role key to your frontend `.env` file.
-> `--no-verify-jwt` ensures the Edge Function works seamlessly with both legacy `anon` JWT keys and newer `sb_publishable_...` keys while still accepting anonymous guest submissions securely.
+> `submit-checkin` requires a valid Supabase user JWT. `invite-staff` also verifies the caller's JWT and separately checks the server-controlled admin role.
 
 ---
 
@@ -112,28 +112,30 @@ Deploy the `dist/` output to Vercel, Netlify, Cloudflare Pages, or any static ho
    - The confirmation screen appears and **New Check-In** resets the form cleanly.
 
 
-## Admin Dashboard
+## Account Portal & Role-Based Access
 
-The public check-in page includes an **Admin Login** entry point. Admin sign-in uses Supabase Auth email/password; there is no public registration form or shared password embedded in the frontend.
+The front page now requires sign-in.
 
-### Provision the unified admin account
+- **Guests** can create an account with their name, phone, email, and password. Email confirmation is required when enabled in Supabase Auth. Guests can submit check-ins and view only their own check-in history.
+- **Staff** cannot self-register. An administrator sends an invitation from the staff dashboard; the staff member follows the email link and sets a password.
+- **Admins** retain resort-wide dashboard access and can invite staff.
+- Password recovery uses Supabase's reset email flow. The UI reveals the forgot-password action after three failed sign-in attempts; Supabase Auth still enforces its own rate limits.
+- Authorization uses server-controlled `app_metadata.role` values (`guest`, `staff`, `admin`). User-editable metadata is never used for permissions.
+- `public.profiles` stores basic account contact information. `guest_checkins.user_id` associates guest-submitted records with their owner; `created_by` records the signed-in actor for staff submissions.
+- `submit-checkin` is deployed with JWT verification enabled. `invite-staff` is an admin-only Edge Function.
 
-1. In Supabase Dashboard, open **Authentication → Users** and create one email/password account for the resort admins. Share those credentials only through your internal secure channel.
-2. In **SQL Editor**, promote that exact account to admin using its Auth user UUID:
-   ```sql
-   UPDATE auth.users
-   SET raw_app_meta_data = COALESCE(raw_app_meta_data, '{}'::jsonb)
-     || '{"role":"admin"}'::jsonb
-   WHERE id = '<AUTH_USER_UUID>';
-   ```
-3. Sign out and sign in again so the refreshed session token contains the admin role claim.
+### Required Supabase Auth URL configuration
 
-Only the server-controlled `app_metadata.role = admin` claim is accepted. User-editable metadata is not used for authorization. Database RLS and private Storage policies independently enforce access even if someone bypasses the UI.
+In **Authentication → URL Configuration**, set the production Site URL to:
 
-### Admin features
+`https://digante-check-in.vercel.app`
 
-- Browse submitted guest check-ins and contact/stay details.
-- Preview and download each private identity/address proof using short-lived signed links.
-- Export all submitted fields to an Excel-compatible CSV. The export also contains 24-hour signed links to the proof images; use the dashboard for secure preview/download after those links expire.
+Add that same URL to the allowed Redirect URLs. If you use a separate preview domain for testing, add it explicitly too.
 
-Keep the admin credentials private and use a strong unique password. Do not put passwords or Supabase service-role keys in frontend code or Vercel `VITE_*` variables.
+### Staff account provisioning
+
+Sign in as an administrator and use **Invite staff** in the dashboard. Staff receive an invitation email and set their own password through the invitation link. Public sign-up always creates a guest account; a browser user cannot choose their own staff/admin role.
+
+### Admin account
+
+The existing resort admin remains identified by its server-controlled `app_metadata.role = admin` claim. Promote or demote accounts only from a trusted admin environment or the Supabase dashboard. Never put passwords or Supabase service-role keys in frontend code or Vercel `VITE_*` variables.
