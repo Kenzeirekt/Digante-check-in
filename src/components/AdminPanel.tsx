@@ -32,7 +32,7 @@ function excelDate(value: string): number | string {
 
 export function AdminPanel({email,role,onLogout,onNewCheckIn}: {email:string;role:'staff'|'admin';onLogout:()=>void;onNewCheckIn:()=>void}) {
   const [records, setRecords] = useState<CheckIn[]>([]);
-  const [activeSection,setActiveSection]=useState<'rooms'|'checkins'|'accounts'>('rooms');
+  const [activeSection,setActiveSection]=useState<'rooms'|'checkins'|'accounts'>(role==='admin'?'rooms':'checkins');
   const [rooms,setRooms]=useState<RoomRow[]>([]);
   const [roomsLoading,setRoomsLoading]=useState(false);
   const [roomsError,setRoomsError]=useState('');
@@ -207,7 +207,7 @@ export function AdminPanel({email,role,onLogout,onNewCheckIn}: {email:string;rol
         <aside className="w-full shrink-0 rounded-2xl border border-sand-200 bg-white p-3 lg:sticky lg:top-6 lg:w-60">
           <p className="px-3 pb-2 pt-1 text-[11px] font-bold uppercase tracking-[0.16em] text-ink-400">Dashboard navigation</p>
           <nav aria-label="Admin dashboard sections" className="flex gap-2 overflow-x-auto lg:flex-col">
-            <button type="button" onClick={()=>setActiveSection('rooms')} aria-current={activeSection==='rooms'?'page':undefined} className={`flex min-h-11 shrink-0 items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold transition-colors lg:w-full ${activeSection==='rooms'?'bg-teal-800 text-white':'text-ink-700 hover:bg-sand-100'}`}><span className="w-5 text-center">▦</span>Rooms and Availability</button>
+            {role==='admin'&&<button type="button" onClick={()=>setActiveSection('rooms')} aria-current={activeSection==='rooms'?'page':undefined} className={`flex min-h-11 shrink-0 items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold transition-colors lg:w-full ${activeSection==='rooms'?'bg-teal-800 text-white':'text-ink-700 hover:bg-sand-100'}`}><span className="w-5 text-center">▦</span>Rooms and Availability</button>}
             <button type="button" onClick={()=>setActiveSection('checkins')} aria-current={activeSection==='checkins'?'page':undefined} className={`flex min-h-11 shrink-0 items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold transition-colors lg:w-full ${activeSection==='checkins'?'bg-teal-800 text-white':'text-ink-700 hover:bg-sand-100'}`}><span className="w-5 text-center">☷</span>Check-In details</button>
             {role==='admin'&&<button type="button" onClick={()=>setActiveSection('accounts')} aria-current={activeSection==='accounts'?'page':undefined} className={`flex min-h-11 shrink-0 items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold transition-colors lg:w-full ${activeSection==='accounts'?'bg-teal-800 text-white':'text-ink-700 hover:bg-sand-100'}`}><span className="w-5 text-center">♙</span>Account Management</button>}
           </nav>
