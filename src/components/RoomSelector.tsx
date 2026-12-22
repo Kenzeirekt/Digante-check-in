@@ -276,13 +276,13 @@ export function RoomSelector({
                           onMouseEnter={() => setHighlightedIndex(index)}
                           disabled={unavailable}
                           title={room.unavailableReason}
-                          className={`flex min-h-[48px] w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors ${
+                          className={`flex min-h-[48px] w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors disabled:cursor-not-allowed disabled:bg-sand-100 disabled:text-ink-400 ${
                             isSelected
                               ? 'bg-teal-700/10 text-teal-800'
                               : isHighlighted
                                 ? 'bg-sand-100 text-ink-900'
                                 : 'text-ink-900 hover:bg-sand-100/70'
-                          }`}
+                          } ${unavailable ? 'opacity-60' : ''}`}
                         >
                           <div className="flex min-w-0 items-center gap-2.5">
                             <span className="flex h-4 w-4 shrink-0 items-center justify-center">
