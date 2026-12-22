@@ -56,7 +56,7 @@ export function CheckInPage() {
   const [authLoading,setAuthLoading]=useState(true);
   const [showDashboard,setShowDashboard]=useState(true);
   const [showHistory,setShowHistory]=useState(true);
-  const recoveryFlow=window.location.hash.includes('type=recovery')||new URLSearchParams(window.location.search).get('type')==='recovery';
+  const recoveryFlow=window.location.hash.includes('type=recovery')||window.location.hash.includes('type=invite')||new URLSearchParams(window.location.search).get('type')==='recovery';
   const [rooms, setRooms] = useState<Room[]>([]);
   const [roomsLoading, setRoomsLoading] = useState<boolean>(true);
   const [roomsError, setRoomsError] = useState<string | null>(null);
