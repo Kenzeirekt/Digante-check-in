@@ -32,6 +32,7 @@ function excelDate(value: string): number | string {
 
 export function AdminPanel({email,role,onLogout,onNewCheckIn}: {email:string;role:'staff'|'admin';onLogout:()=>void;onNewCheckIn:()=>void}) {
   const [records, setRecords] = useState<CheckIn[]>([]);
+  const [activeSection,setActiveSection]=useState<'rooms'|'checkins'|'accounts'>('rooms');
   const [rooms,setRooms]=useState<RoomRow[]>([]);
   const [roomsLoading,setRoomsLoading]=useState(false);
   const [roomsError,setRoomsError]=useState('');
@@ -202,14 +203,25 @@ export function AdminPanel({email,role,onLogout,onNewCheckIn}: {email:string;rol
         </div>
       </div>
 
-      {role==='admin'&&<form onSubmit={inviteStaff} className="mb-4 grid grid-cols-1 items-end gap-3 rounded-2xl border border-sand-200 bg-white p-4 sm:grid-cols-[1fr_1fr_auto]">
+      <div className="flex min-w-0 flex-col gap-5 lg:flex-row lg:items-start">
+        <aside className="w-full shrink-0 rounded-2xl border border-sand-200 bg-white p-3 lg:sticky lg:top-6 lg:w-60">
+          <p className="px-3 pb-2 pt-1 text-[11px] font-bold uppercase tracking-[0.16em] text-ink-400">Dashboard navigation</p>
+          <nav aria-label="Admin dashboard sections" className="flex gap-2 overflow-x-auto lg:flex-col">
+            <button type="button" onClick={()=>setActiveSection('rooms')} aria-current={activeSection==='rooms'?'page':undefined} className={`flex min-h-11 shrink-0 items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold transition-colors lg:w-full ${activeSection==='rooms'?'bg-teal-800 text-white':'text-ink-700 hover:bg-sand-100'}`}><span className="w-5 text-center">▦</span>Rooms and Availability</button>
+            <button type="button" onClick={()=>setActiveSection('checkins')} aria-current={activeSection==='checkins'?'page':undefined} className={`flex min-h-11 shrink-0 items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold transition-colors lg:w-full ${activeSection==='checkins'?'bg-teal-800 text-white':'text-ink-700 hover:bg-sand-100'}`}><span className="w-5 text-center">☷</span>Check-In details</button>
+            {role==='admin'&&<button type="button" onClick={()=>setActiveSection('accounts')} aria-current={activeSection==='accounts'?'page':undefined} className={`flex min-h-11 shrink-0 items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold transition-colors lg:w-full ${activeSection==='accounts'?'bg-teal-800 text-white':'text-ink-700 hover:bg-sand-100'}`}><span className="w-5 text-center">♙</span>Account Management</button>}
+          </nav>
+          <div className="mt-4 hidden min-h-40 rounded-xl border border-dashed border-sand-300 bg-sand-50/70 p-3 lg:block"><p className="text-xs font-semibold text-ink-400">More sections</p></div>
+        </aside>
+        <main className="min-w-0 flex-1">
+            {activeSection==='accounts'&&role==='admin'&&<form onSubmit={inviteStaff} className="mb-4 grid grid-cols-1 items-end gap-3 rounded-2xl border border-sand-200 bg-white p-4 sm:grid-cols-[1fr_1fr_auto]">
         <label className="text-xs font-semibold text-ink-600">New staff member name<input required minLength={2} value={staffName} onChange={e=>setStaffName(e.target.value)} placeholder="Full name" className="mt-1 min-h-10 w-full rounded-lg border border-sand-300 px-3 text-sm font-normal text-ink-900"/></label>
         <label className="text-xs font-semibold text-ink-600">Staff email<input required type="email" value={staffEmail} onChange={e=>setStaffEmail(e.target.value)} placeholder="staff@diganteresorts.com" className="mt-1 min-h-10 w-full rounded-lg border border-sand-300 px-3 text-sm font-normal text-ink-900"/></label>
         <button type="submit" disabled={inviting} className="min-h-10 rounded-lg bg-teal-800 px-4 text-sm font-semibold text-white disabled:opacity-60">{inviting?'Sending…':'Invite staff'}</button>
         {inviteMessage&&<p role="status" className="text-sm text-teal-800 sm:col-span-3">{inviteMessage}</p>}
         {inviteError&&<p role="alert" className="text-sm text-danger-700 sm:col-span-3">{inviteError}</p>}
       </form>}
-      {role==='admin'&&<section className="mb-5 overflow-hidden rounded-2xl border border-sand-200 bg-white">
+      {activeSection==='rooms'&&role==='admin'&&<section className="mb-5 overflow-hidden rounded-2xl border border-sand-200 bg-white">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-sand-200 p-4"><div><h3 className="font-semibold text-ink-900">Room Inventory & Availability</h3><p className="mt-1 text-xs text-ink-500">Edit existing room records. Accommodation values are defaults, not maximum occupancy.</p></div><button onClick={()=>void loadRooms()} disabled={roomsLoading} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-sand-300 px-3 text-xs font-semibold disabled:opacity-50"><RefreshCw className="h-3.5 w-3.5"/>{roomsLoading?'Loading…':'Refresh rooms'}</button></div>
         {roomsError&&<p role="alert" className="border-b border-danger-200 bg-danger-50 px-4 py-2 text-sm text-danger-700">{roomsError}</p>}
         {roomsLoading?<p className="p-6 text-sm text-ink-500">Loading room inventory…</p>:<div className="overflow-x-auto"><table className="w-full min-w-[700px] text-left text-sm">
@@ -223,6 +235,7 @@ export function AdminPanel({email,role,onLogout,onNewCheckIn}: {email:string;rol
           </tr>)}</tbody></table></div>}
         <p className="border-t border-sand-200 px-4 py-3 text-xs text-ink-500">Unavailable rooms remain visible but cannot be selected. Date conflicts are calculated separately from existing bookings.</p>
       </section>}
+      {activeSection==='checkins'&&<>
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
         <div className="rounded-2xl border border-sand-200 bg-white p-4"><p className="text-xs text-ink-600">Total check-ins</p><p className="mt-1 text-2xl font-semibold tabular-nums">{filteredRecords.length}</p></div>
         <div className="rounded-2xl border border-sand-200 bg-white p-4"><p className="text-xs text-ink-600">Adults</p><p className="mt-1 text-2xl font-semibold tabular-nums">{filteredRecords.reduce((sum, row) => sum + row.adults, 0)}</p></div>
@@ -267,7 +280,10 @@ export function AdminPanel({email,role,onLogout,onNewCheckIn}: {email:string;rol
         )}
       </div>
       <p className="mt-3 text-xs text-ink-400">The Excel workbook includes guest details, correctly formatted stay dates, and Yes/No document indicators. Verification images remain available only through the secure preview and download controls above.</p>
+      </>}
       {image && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4" role="dialog" aria-modal="true" aria-label={image.title} onClick={() => setImage(null)}><div className="relative max-h-[90vh] w-full max-w-4xl rounded-2xl bg-white p-3 shadow-2xl" onClick={event => event.stopPropagation()}><div className="mb-3 flex items-center justify-between gap-3"><p className="text-sm font-semibold">{image.title}</p><button onClick={() => setImage(null)} aria-label="Close image preview" className="rounded-lg p-2 hover:bg-sand-100"><X className="h-5 w-5"/></button></div><img src={image.url} alt={image.title} className="mx-auto max-h-[75vh] max-w-full object-contain"/><a href={image.url} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-2 rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white"><ImageIcon className="h-4 w-4"/>Open original image</a></div></div>}
+        </main>
+      </div>
     </section>
   );
 }
