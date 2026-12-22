@@ -80,7 +80,7 @@ export function CheckInPage() {
     setRoomsLoading(true);
     setRoomsError(null);
     try {
-      const loaded = await fetchActiveRooms();
+      const loaded = await fetchActiveRooms(formData.checkinDate, formData.checkoutDate);
       setRooms(loaded);
     } catch (err) {
       const message =
@@ -92,10 +92,19 @@ export function CheckInPage() {
     } finally {
       setRoomsLoading(false);
     }
-  }, []);
+  }, [formData.checkinDate, formData.checkoutDate]);
 
   useEffect(() => {
     void loadRooms();
+  }, [loadRooms]);
+
+  useEffect(() => {
+    if (!supabase) return;
+    const channel = supabase.channel('guest-room-availability')
+      .on('postgres_changes', {event: '*', schema: 'public', table: 'rooms'}, () => { void loadRooms(); })
+      .on('postgres_changes', {event: '*', schema: 'public', table: 'guest_checkins'}, () => { void loadRooms(); })
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
   }, [loadRooms]);
 
   useEffect(() => {
@@ -129,6 +138,7 @@ export function CheckInPage() {
   }, []);
 
   function handleSelectRoom(room: Room) {
+    if (!room.is_active || room.isAvailable === false) return;
     setFormData((prev) => ({
       ...prev,
       roomId: room.id,
