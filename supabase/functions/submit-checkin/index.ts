@@ -16,7 +16,14 @@ Deno.serve(async(req:Request)=>{
  if(req.method!=='POST')return jsonResponse({success:false,error:'Method not allowed.'},405);
  const url=Deno.env.get('SUPABASE_URL'),serviceKey=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
  if(!url||!serviceKey)return jsonResponse({success:false,error:'Server configuration is incomplete.'},500);
+ const authorization=req.headers.get('Authorization')??'';
+ const bearer=authorization.match(/^Bearer\\s+(.+)$/i);
+ if(!bearer)return jsonResponse({success:false,error:'Sign in is required to submit a check-in.'},401);
  const db=createClient(url,serviceKey,{auth:{persistSession:false,autoRefreshToken:false}});
+ const {data:authData,error:authError}=await db.auth.getUser(bearer[1]);
+ if(authError||!authData.user)return jsonResponse({success:false,error:'Your session is invalid or expired. Please sign in again.'},401);
+ const accountRole=String(authData.user.app_metadata?.role??'');
+ if(!['guest','staff','admin'].includes(accountRole))return jsonResponse({success:false,error:'This account is not authorized to submit check-ins.'},403);
  let form:FormData;try{form=await req.formData();}catch{return jsonResponse({success:false,error:'Invalid multipart form payload.'},400);}
  const roomId=sanitizeText(form.get('room_id'));
  const guestType=sanitizeText(form.get('guest_type'));
@@ -58,7 +65,7 @@ Deno.serve(async(req:Request)=>{
    const addressUpload=await db.storage.from(BUCKET_NAME).upload(addressPath,address.bytes,{contentType:address.detected.mime,upsert:false});
    if(addressUpload.error)throw new Error(`Guest ${guest.index+1} address upload failed: ${addressUpload.error.message}`);
    uploaded.push(addressPath);
-   rows.push({id,room_id:room.id,room_number:room.room_number,guest_name:guest.guest_name,phone_number:guest.phone_number,email:guest.email||null,facebook:guest.facebook||null,adults:guest.adults,children:guest.children,guest_type:guestType,checkin_date:checkinDate,checkout_date:checkoutDate,identity_proof_path:`${BUCKET_NAME}/${identityPath}`,address_proof_path:`${BUCKET_NAME}/${addressPath}`});
+   rows.push({id,room_id:room.id,room_number:room.room_number,user_id:accountRole==='guest'?authData.user.id:null,created_by:authData.user.id,guest_name:guest.guest_name,phone_number:guest.phone_number,email:guest.email||null,facebook:guest.facebook||null,adults:guest.adults,children:guest.children,guest_type:guestType,checkin_date:checkinDate,checkout_date:checkoutDate,identity_proof_path:`${BUCKET_NAME}/${identityPath}`,address_proof_path:`${BUCKET_NAME}/${addressPath}`});
   }
   const {error:insertError}=await db.from('guest_checkins').insert(rows);
   if(insertError)throw new Error(`Failed to save guest records: ${insertError.message}`);
