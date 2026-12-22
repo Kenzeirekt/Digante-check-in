@@ -16,7 +16,7 @@ Deno.serve(async(req:Request)=>{
  const email=String(body.email??'').trim().toLowerCase();
  const fullName=String(body.fullName??'').trim();
  if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)||fullName.length<2||fullName.length>120)return reply({error:'Enter a valid staff name and email address.'},400);
- const {data:invited,error:inviteError}=await admin.auth.admin.inviteUserByEmail(email,{data:{full_name:fullName},redirectTo:Deno.env.get('SITE_URL')??'https://digante-check-in.vercel.app'});
+ const {data:invited,error:inviteError}=await admin.auth.admin.inviteUserByEmail(email,{data:{full_name:fullName},redirectTo:'https://digante-check-in.vercel.app/'});
  if(inviteError)return reply({error:inviteError.message},400);
  const {error:roleError}=await admin.auth.admin.updateUserById(invited.user.id,{app_metadata:{...invited.user.app_metadata,role:'staff'}});
  if(roleError)return reply({error:'Invitation created, but staff permissions could not be assigned. Contact an administrator.'},500);
