@@ -46,7 +46,10 @@ export function AdminPanel({email,role,onLogout,onNewCheckIn}: {email:string;rol
   const [checkinFilter,setCheckinFilter]=useState('');
   const [checkoutFilter,setCheckoutFilter]=useState('');
   const [staffName,setStaffName]=useState('');
-  const [staffEmail,setStaffEmail]=useState('');
+  const [staffUsername,setStaffUsername]=useState('');
+  const [staffPassword,setStaffPassword]=useState('');
+  const [staffRows,setStaffRows]=useState<{id:string;username:string;full_name:string;role:string}[]>([]);
+  const [resetPasswords,setResetPasswords]=useState<Record<string,string>>({});
   const [inviting,setInviting]=useState(false);
   const [inviteMessage,setInviteMessage]=useState('');
   const [inviteError,setInviteError]=useState('');
@@ -71,7 +74,7 @@ export function AdminPanel({email,role,onLogout,onNewCheckIn}: {email:string;rol
     if(queryError)setRoomsError(queryError.message); else setRooms((data??[]) as RoomRow[]);
     setRoomsLoading(false);
   }, []);
-  useEffect(() => { if(role==='admin') void loadRooms(); }, [role,loadRooms]);
+  useEffect(() => { if(role==='admin'||role==='owner') {void loadRooms();void loadStaff();} }, [role,loadRooms]);
   function updateRoomDraft(id:string,field:'room_number'|'default_adults'|'default_children'|'is_active',value:string|number|boolean) {
     setRooms(current=>current.map(room=>room.id===id?{...room,[field]:value}:room));
   }
@@ -113,17 +116,35 @@ export function AdminPanel({email,role,onLogout,onNewCheckIn}: {email:string;rol
   }
 
 
+  async function loadStaff(){
+    if(!supabase)return;
+    try{
+      const {data}=await supabase.auth.getSession();const token=data.session?.access_token;if(!token)return;
+      const response=await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/list-staff`,{method:'POST',headers:{'Content-Type':'application/json',apikey:import.meta.env.VITE_SUPABASE_ANON_KEY,Authorization:`Bearer ${token}`},body:'{}'});
+      const result=await response.json();if(!response.ok)throw new Error(result.error??'Unable to load staff.');
+      setStaffRows(result.staff??[]);
+    }catch(err){setInviteError(err instanceof Error?err.message:'Unable to load staff accounts.');}
+  }
+  async function resetStaffPassword(userId:string){
+    if(!supabase)return;const password=resetPasswords[userId]??'';if(password.length<8){setInviteError('Use at least 8 characters for the new password.');return;}
+    try{const {data}=await supabase.auth.getSession();const token=data.session?.access_token;if(!token)throw new Error('Session expired.');
+      const response=await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/account-auth`,{method:'POST',headers:{'Content-Type':'application/json',apikey:import.meta.env.VITE_SUPABASE_ANON_KEY,Authorization:`Bearer ${token}`},body:JSON.stringify({action:'reset-staff',userId,password})});
+      const result=await response.json();if(!response.ok)throw new Error(result.error??'Unable to reset password.');
+      setResetPasswords(v=>({...v,[userId]:''}));setInviteMessage(`Password reset for ${staffRows.find(s=>s.id===userId)?.username??'staff'}.`);
+    }catch(err){setInviteError(err instanceof Error?err.message:'Unable to reset password.');}
+  }
+
   async function inviteStaff(event:React.FormEvent){
-    event.preventDefault();if(!supabase||role!=='admin')return;
+    event.preventDefault();if(!supabase||!['admin','owner'].includes(role))return;
     setInviting(true);setInviteMessage('');setInviteError('');
     try{
       const {data}=await supabase.auth.getSession();
       const token=data.session?.access_token;
       if(!token)throw new Error('Your admin session has expired. Please sign in again.');
-      const response=await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/invite-staff`,{method:'POST',headers:{'Content-Type':'application/json',apikey:import.meta.env.VITE_SUPABASE_ANON_KEY,Authorization:`Bearer ${token}`},body:JSON.stringify({email:staffEmail.trim(),fullName:staffName.trim()})});
+      const response=await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/account-auth`,{method:'POST',headers:{'Content-Type':'application/json',apikey:import.meta.env.VITE_SUPABASE_ANON_KEY,Authorization:`Bearer ${token}`},body:JSON.stringify({action:'create-staff',username:staffUsername.trim(),fullName:staffName.trim(),password:staffPassword})});
       const result=await response.json();
       if(!response.ok||!result.success)throw new Error(result.error??'Unable to send staff invitation.');
-      setInviteMessage(`Invitation sent to ${staffEmail.trim()}.`);setStaffName('');setStaffEmail('');
+      setInviteMessage(`Staff account created for ${staffUsername.trim()}.`);setStaffName('');setStaffUsername('');setStaffPassword('');void loadStaff();
     }catch(err){setInviteError(err instanceof Error?err.message:'Unable to invite staff.');}
     finally{setInviting(false);}
   }
@@ -194,7 +215,7 @@ export function AdminPanel({email,role,onLogout,onNewCheckIn}: {email:string;rol
   return (
     <section className="mx-auto w-full max-w-[1680px] flex-1 px-4 py-6 sm:px-6 xl:px-8 sm:py-10">
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-teal-700">Digante Resorts</p><h2 className="mt-1 text-2xl font-semibold">Admin Dashboard</h2><p className="mt-1 text-sm text-ink-600">Signed in as {email} · {role==='admin'?'Administrator':'Staff'}</p></div>
+        <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-teal-700">Digante Resorts</p><h2 className="mt-1 text-2xl font-semibold">Admin Dashboard</h2><p className="mt-1 text-sm text-ink-600">Signed in as {email} · {role==='owner'?'OWNER':role==='admin'?'Administrator':'Staff'}</p></div>
         <div className="flex flex-wrap gap-2">
           <button onClick={onNewCheckIn} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-teal-800 px-4 text-sm font-semibold text-white hover:bg-teal-900">New guest check-in</button>
           <button onClick={() => void loadRecords()} disabled={loading} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-sand-300 bg-white px-4 text-sm font-semibold hover:bg-sand-100 disabled:opacity-50"><RefreshCw className="h-4 w-4"/>Refresh</button>
@@ -207,9 +228,9 @@ export function AdminPanel({email,role,onLogout,onNewCheckIn}: {email:string;rol
         <aside className="w-full shrink-0 rounded-2xl border border-sand-200 bg-white p-3 lg:sticky lg:top-6 lg:w-60">
           <p className="px-3 pb-2 pt-1 text-[11px] font-bold uppercase tracking-[0.16em] text-ink-400">Dashboard navigation</p>
           <nav aria-label="Admin dashboard sections" className="flex gap-2 overflow-x-auto lg:flex-col">
-            {role==='admin'&&<button type="button" onClick={()=>setActiveSection('rooms')} aria-current={activeSection==='rooms'?'page':undefined} className={`flex min-h-11 shrink-0 items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold transition-colors lg:w-full ${activeSection==='rooms'?'bg-teal-800 text-white':'text-ink-700 hover:bg-sand-100'}`}><span className="w-5 text-center">▦</span>Rooms and Availability</button>}
+            {(role==='admin'||role==='owner')&&<button type="button" onClick={()=>setActiveSection('rooms')} aria-current={activeSection==='rooms'?'page':undefined} className={`flex min-h-11 shrink-0 items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold transition-colors lg:w-full ${activeSection==='rooms'?'bg-teal-800 text-white':'text-ink-700 hover:bg-sand-100'}`}><span className="w-5 text-center">▦</span>Rooms and Availability</button>}
             <button type="button" onClick={()=>setActiveSection('checkins')} aria-current={activeSection==='checkins'?'page':undefined} className={`flex min-h-11 shrink-0 items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold transition-colors lg:w-full ${activeSection==='checkins'?'bg-teal-800 text-white':'text-ink-700 hover:bg-sand-100'}`}><span className="w-5 text-center">☷</span>Check-In details</button>
-            {role==='admin'&&<button type="button" onClick={()=>setActiveSection('accounts')} aria-current={activeSection==='accounts'?'page':undefined} className={`flex min-h-11 shrink-0 items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold transition-colors lg:w-full ${activeSection==='accounts'?'bg-teal-800 text-white':'text-ink-700 hover:bg-sand-100'}`}><span className="w-5 text-center">♙</span>Account Management</button>}
+            {(role==='admin'||role==='owner')&&<button type="button" onClick={()=>setActiveSection('accounts')} aria-current={activeSection==='accounts'?'page':undefined} className={`flex min-h-11 shrink-0 items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold transition-colors lg:w-full ${activeSection==='accounts'?'bg-teal-800 text-white':'text-ink-700 hover:bg-sand-100'}`}><span className="w-5 text-center">♙</span>Account Management</button>}
           </nav>
           <div className="mt-4 hidden min-h-40 rounded-xl border border-dashed border-sand-300 bg-sand-50/70 p-3 lg:block"><p className="text-xs font-semibold text-ink-400">More sections</p></div>
         </aside>
@@ -221,7 +242,7 @@ export function AdminPanel({email,role,onLogout,onNewCheckIn}: {email:string;rol
         {inviteMessage&&<p role="status" className="text-sm text-teal-800 sm:col-span-3">{inviteMessage}</p>}
         {inviteError&&<p role="alert" className="text-sm text-danger-700 sm:col-span-3">{inviteError}</p>}
       </form>}
-      {activeSection==='rooms'&&role==='admin'&&<section className="mb-5 overflow-hidden rounded-2xl border border-sand-200 bg-white">
+      {activeSection==='rooms'&&(role==='admin'||role==='owner')&&<section className="mb-5 overflow-hidden rounded-2xl border border-sand-200 bg-white">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-sand-200 p-4"><div><h3 className="font-semibold text-ink-900">Room Inventory & Availability</h3><p className="mt-1 text-xs text-ink-500">Edit existing room records. Accommodation values are defaults, not maximum occupancy.</p></div><button onClick={()=>void loadRooms()} disabled={roomsLoading} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-sand-300 px-3 text-xs font-semibold disabled:opacity-50"><RefreshCw className="h-3.5 w-3.5"/>{roomsLoading?'Loading…':'Refresh rooms'}</button></div>
         {roomsError&&<p role="alert" className="border-b border-danger-200 bg-danger-50 px-4 py-2 text-sm text-danger-700">{roomsError}</p>}
         {roomsLoading?<p className="p-6 text-sm text-ink-500">Loading room inventory…</p>:<div className="overflow-x-auto"><table className="w-full min-w-[700px] text-left text-sm">
