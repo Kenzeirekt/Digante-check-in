@@ -113,7 +113,7 @@ export function CheckInPage() {
     void supabase.auth.getSession().then(({data})=>{
       if(!alive)return;
       const user=data.session?.user;
-      if(user){setAccountRole(String(user.app_metadata?.role??'guest'));setAccountEmail(user.email??'');}
+      if(user){setAccountRole(String(user.app_metadata?.role??'guest'));setAccountEmail(String(user.user_metadata?.username??(user.app_metadata?.role==='owner'?'OWNER':'Your account')));}
       setAuthLoading(false);
     });
     const {data:listener}=supabase.auth.onAuthStateChange((event,session)=>{
