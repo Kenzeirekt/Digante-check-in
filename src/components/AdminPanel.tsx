@@ -192,7 +192,7 @@ export function AdminPanel({email,role,onLogout,onNewCheckIn}: {email:string;rol
   }
 
   return (
-    <section className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-8 sm:py-10">
+    <section className="mx-auto w-full max-w-[1680px] flex-1 px-4 py-6 sm:px-6 xl:px-8 sm:py-10">
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-teal-700">Digante Resorts</p><h2 className="mt-1 text-2xl font-semibold">Admin Dashboard</h2><p className="mt-1 text-sm text-ink-600">Signed in as {email} · {role==='admin'?'Administrator':'Staff'}</p></div>
         <div className="flex flex-wrap gap-2">
@@ -252,8 +252,8 @@ export function AdminPanel({email,role,onLogout,onNewCheckIn}: {email:string;rol
       </div>
       <div className="overflow-hidden rounded-2xl border border-sand-200 bg-white">
         {loading ? <div className="p-10 text-center text-sm text-ink-600">Loading guest records…</div> : filteredRecords.length === 0 ? <div className="p-10 text-center text-sm text-ink-600">No guest check-ins have been submitted yet.</div> : (
-          <div className="overflow-x-auto"><table className="w-full min-w-[1160px] table-fixed text-left text-sm">
-            <colgroup><col className="w-[19%]"/><col className="w-[7%]"/><col className="w-[11%]"/><col className="w-[10%]"/><col className="w-[10%]"/><col className="w-[8%]"/><col className="w-[14%]"/><col className="w-[21%]"/></colgroup>
+          <div className="overflow-x-auto"><table className="w-full min-w-[1000px] table-fixed text-left text-sm">
+            <colgroup><col className="w-[17%]"/><col className="w-[6%]"/><col className="w-[9%]"/><col className="w-[9%]"/><col className="w-[9%]"/><col className="w-[7%]"/><col className="w-[13%]"/><col className="w-[30%]"/></colgroup>
             <thead className="bg-sand-100 text-xs uppercase tracking-wide text-ink-600"><tr>{['Guest / Contact','Room','Guests','Check-in','Check-out','Type','Submitted','Verification documents'].map(label => <th key={label} className="px-4 py-3 font-semibold">{label}</th>)}</tr></thead>
             <tbody className="divide-y divide-sand-200">{filteredRecords.map(record => <tr key={record.id} className="align-middle hover:bg-sand-50">
               <td className="px-4 py-4"><p className="break-words font-semibold">{record.guest_name}</p><p className="mt-1 break-words text-xs text-ink-600">{record.phone_number}</p>{record.email && <p className="break-all text-xs text-ink-600">{record.email}</p>}{record.facebook && <p className="break-all text-xs text-ink-600">{record.facebook}</p>}</td>
