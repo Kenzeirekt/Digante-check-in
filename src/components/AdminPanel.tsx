@@ -30,9 +30,9 @@ function excelDate(value: string): number | string {
   return (Date.UTC(year, month - 1, day) - Date.UTC(1899, 11, 30)) / 86400000;
 }
 
-export function AdminPanel({email,role,onLogout,onNewCheckIn}: {email:string;role:'staff'|'admin';onLogout:()=>void;onNewCheckIn:()=>void}) {
+export function AdminPanel({email,role,onLogout,onNewCheckIn}: {email:string;role:'staff'|'admin'|'owner';onLogout:()=>void;onNewCheckIn:()=>void}) {
   const [records, setRecords] = useState<CheckIn[]>([]);
-  const [activeSection,setActiveSection]=useState<'rooms'|'checkins'|'accounts'>(role==='admin'?'rooms':'checkins');
+  const [activeSection,setActiveSection]=useState<'rooms'|'checkins'|'accounts'>((role==='admin'||role==='owner')?'rooms':'checkins');
   const [rooms,setRooms]=useState<RoomRow[]>([]);
   const [roomsLoading,setRoomsLoading]=useState(false);
   const [roomsError,setRoomsError]=useState('');
@@ -76,7 +76,7 @@ export function AdminPanel({email,role,onLogout,onNewCheckIn}: {email:string;rol
     setRooms(current=>current.map(room=>room.id===id?{...room,[field]:value}:room));
   }
   async function saveRoom(room:RoomRow) {
-    if(!supabase||role!=='admin'||roomSavingId)return;
+    if(!supabase||role!=='admin'&&role!=='owner'||roomSavingId)return;
     const roomNumber=room.room_number.trim();
     if(!roomNumber){setRoomsError('Room number cannot be empty.');return;}
     if(!Number.isInteger(room.default_adults)||room.default_adults<0||!Number.isInteger(room.default_children)||room.default_children<0){setRoomsError('Accommodation defaults must be whole numbers of zero or more.');return;}
