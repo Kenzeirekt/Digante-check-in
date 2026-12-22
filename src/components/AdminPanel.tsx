@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useState} from 'react';
-import {Download, Eye, FileSpreadsheet, Image as ImageIcon, LogOut, RefreshCw, Save, X} from 'lucide-react';
+import {Download, Eye, FileSpreadsheet, Image as ImageIcon, LogOut, RefreshCw, Save, Trash2, X} from 'lucide-react';
 import * as XLSX from 'xlsx-js-style';
 import {supabase} from '../lib/supabase';
 
@@ -55,6 +55,8 @@ export function AdminPanel({email,role,onLogout,onNewCheckIn}: {email:string;rol
   const [inviteError,setInviteError]=useState('');
   const [ownPassword,setOwnPassword]=useState('');
   const [ownPasswordMessage,setOwnPasswordMessage]=useState('');
+  const [pendingDelete,setPendingDelete]=useState<CheckIn|null>(null);
+  const [deletingId,setDeletingId]=useState<string|null>(null);
   const filteredRecords=records.filter(r=>(!roomFilter||r.room_number.toLowerCase().includes(roomFilter.trim().toLowerCase()))&&(typeFilter==='All'||r.guest_type===typeFilter)&&(!checkinFilter||r.checkin_date===checkinFilter)&&(!checkoutFilter||r.checkout_date===checkoutFilter));
 
   const loadRecords = useCallback(async () => {
@@ -89,6 +91,15 @@ export function AdminPanel({email,role,onLogout,onNewCheckIn}: {email:string;rol
     const {data,error:saveError}=await supabase.from('rooms').update({room_number:roomNumber,default_adults:room.default_adults,default_children:room.default_children,is_active:room.is_active}).eq('id',room.id).select('id,room_number,default_adults,default_children,total_capacity,is_active').single();
     if(saveError)setRoomsError(saveError.message); else setRooms(current=>current.map(item=>item.id===room.id?data as RoomRow:item));
     setRoomSavingId(null);
+  }
+
+  async function deleteCheckIn(record: CheckIn) {
+    if (!supabase || role !== 'owner' || deletingId) return;
+    setDeletingId(record.id); setError('');
+    const {error: deleteError} = await supabase.from('guest_checkins').delete().eq('id', record.id);
+    if (deleteError) setError(deleteError.message);
+    else { setRecords(current => current.filter(item => item.id !== record.id)); setPendingDelete(null); }
+    setDeletingId(null);
   }
 
   async function inspectProof(record: CheckIn, kind: ProofKind) {
@@ -297,8 +308,8 @@ export function AdminPanel({email,role,onLogout,onNewCheckIn}: {email:string;rol
       <div className="overflow-hidden rounded-2xl border border-sand-200 bg-white">
         {loading ? <div className="p-10 text-center text-sm text-ink-600">Loading guest records…</div> : filteredRecords.length === 0 ? <div className="p-10 text-center text-sm text-ink-600">No guest check-ins have been submitted yet.</div> : (
           <div className="overflow-x-auto"><table className="w-full min-w-[1000px] table-fixed text-left text-sm">
-            <colgroup><col className="w-[17%]"/><col className="w-[6%]"/><col className="w-[9%]"/><col className="w-[9%]"/><col className="w-[9%]"/><col className="w-[7%]"/><col className="w-[13%]"/><col className="w-[30%]"/></colgroup>
-            <thead className="bg-sand-100 text-xs uppercase tracking-wide text-ink-600"><tr>{['Guest / Contact','Room','Guests','Check-in','Check-out','Type','Submitted','Verification documents'].map(label => <th key={label} className="px-4 py-3 font-semibold">{label}</th>)}</tr></thead>
+            <colgroup><col className="w-[15%]"/><col className="w-[6%]"/><col className="w-[8%]"/><col className="w-[8%]"/><col className="w-[8%]"/><col className="w-[6%]"/><col className="w-[11%]"/><col className="w-[28%]"/>{role==='owner'&&<col className="w-[10%]"/>}</colgroup>
+            <thead className="bg-sand-100 text-xs uppercase tracking-wide text-ink-600"><tr>{['Guest / Contact','Room','Guests','Check-in','Check-out','Type','Submitted','Verification documents'].map(label => <th key={label} className="px-4 py-3 font-semibold">{label}</th>)}{role==='owner'&&<th className="px-4 py-3 font-semibold">Actions</th>}</tr></thead>
             <tbody className="divide-y divide-sand-200">{filteredRecords.map(record => <tr key={record.id} className="align-middle hover:bg-sand-50">
               <td className="px-4 py-4"><p className="break-words font-semibold">{record.guest_name}</p><p className="mt-1 break-words text-xs text-ink-600">{record.phone_number}</p>{record.email && <p className="break-all text-xs text-ink-600">{record.email}</p>}{record.facebook && <p className="break-all text-xs text-ink-600">{record.facebook}</p>}</td>
               <td className="px-4 py-4 font-semibold">#{record.room_number}</td>
@@ -319,12 +330,14 @@ export function AdminPanel({email,role,onLogout,onNewCheckIn}: {email:string;rol
                   })}
                 </div>
               </td>
+              {role==='owner'&&<td className="px-4 py-4"><button type="button" onClick={()=>setPendingDelete(record)} disabled={deletingId!==null} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-red-200 px-3 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"><Trash2 className="h-3.5 w-3.5"/>Delete</button></td>}
             </tr>)}</tbody>
           </table></div>
         )}
       </div>
       <p className="mt-3 text-xs text-ink-400">The Excel workbook includes guest details, correctly formatted stay dates, and Yes/No document indicators. Verification images remain available only through the secure preview and download controls above.</p>
       </>}
+      {pendingDelete && role==='owner' && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="alertdialog" aria-modal="true" aria-labelledby="delete-checkin-title" aria-describedby="delete-checkin-description"><div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"><h3 id="delete-checkin-title" className="text-lg font-semibold text-ink-900">Delete this check-in?</h3><p id="delete-checkin-description" className="mt-2 text-sm text-ink-600">Are you sure you want to permanently delete the check-in for <strong>{pendingDelete.guest_name}</strong> in room <strong>#{pendingDelete.room_number}</strong>? This action cannot be undone.</p><div className="mt-6 flex justify-end gap-2"><button type="button" onClick={()=>setPendingDelete(null)} disabled={deletingId!==null} className="min-h-10 rounded-lg border border-sand-300 px-4 text-sm font-semibold">Cancel</button><button type="button" onClick={()=>void deleteCheckIn(pendingDelete)} disabled={deletingId!==null} className="min-h-10 rounded-lg bg-red-700 px-4 text-sm font-semibold text-white disabled:opacity-60">{deletingId===pendingDelete.id?'Deleting…':'Delete check-in'}</button></div></div></div>}
       {image && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4" role="dialog" aria-modal="true" aria-label={image.title} onClick={() => setImage(null)}><div className="relative max-h-[90vh] w-full max-w-4xl rounded-2xl bg-white p-3 shadow-2xl" onClick={event => event.stopPropagation()}><div className="mb-3 flex items-center justify-between gap-3"><p className="text-sm font-semibold">{image.title}</p><button onClick={() => setImage(null)} aria-label="Close image preview" className="rounded-lg p-2 hover:bg-sand-100"><X className="h-5 w-5"/></button></div><img src={image.url} alt={image.title} className="mx-auto max-h-[75vh] max-w-full object-contain"/><a href={image.url} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-2 rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white"><ImageIcon className="h-4 w-4"/>Open original image</a></div></div>}
         </main>
       </div>
