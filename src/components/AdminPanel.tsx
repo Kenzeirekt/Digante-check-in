@@ -45,7 +45,7 @@ export function AdminPanel({email,role,onLogout,onNewCheckIn}: {email:string;rol
   const [exporting, setExporting] = useState(false);
   const [roomFilter,setRoomFilter]=useState('');
   const [typeFilter,setTypeFilter]=useState('All');
-  const [checkinFilter,setCheckinFilter]=useState(localToday());
+  const [checkinFilter,setCheckinFilter]=useState('');
   const [globalSearch,setGlobalSearch]=useState('');
   const [editingRecord,setEditingRecord]=useState<CheckIn|null>(null);
   const [editDraft,setEditDraft]=useState<CheckInEditDraft|null>(null);
@@ -340,8 +340,8 @@ export function AdminPanel({email,role,onLogout,onNewCheckIn}: {email:string;rol
       </section>}
       {activeSection==='checkins'&&<>
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-2xl border border-sand-200 bg-white p-4"><p className="text-xs text-ink-600">Check-ins on selected date</p><p className="mt-1 text-2xl font-semibold tabular-nums">{filteredRecords.length}</p></div>
-        <div className="rounded-2xl border border-sand-200 bg-white p-4"><p className="text-xs text-ink-600">Rooms checking in</p><p className="mt-1 text-2xl font-semibold tabular-nums">{roomsCheckingIn}</p></div>
+        <div className="rounded-2xl border border-sand-200 bg-white p-4"><p className="text-xs text-ink-600">Check-ins shown</p><p className="mt-1 text-2xl font-semibold tabular-nums">{filteredRecords.length}</p></div>
+        <div className="rounded-2xl border border-sand-200 bg-white p-4"><p className="text-xs text-ink-600">Rooms in results</p><p className="mt-1 text-2xl font-semibold tabular-nums">{roomsCheckingIn}</p></div>
         <div className="rounded-2xl border border-sand-200 bg-white p-4"><p className="text-xs text-ink-600">Adults</p><p className="mt-1 text-2xl font-semibold tabular-nums">{filteredRecords.reduce((sum, row) => sum + row.adults, 0)}</p></div>
         <div className="rounded-2xl border border-sand-200 bg-white p-4"><p className="text-xs text-ink-600">Children</p><p className="mt-1 text-2xl font-semibold tabular-nums">{filteredRecords.reduce((sum, row) => sum + row.children, 0)}</p></div>
       </div>
@@ -353,7 +353,7 @@ export function AdminPanel({email,role,onLogout,onNewCheckIn}: {email:string;rol
         <label className="text-xs font-semibold text-ink-600">Room number<input value={roomFilter} onChange={e=>setRoomFilter(e.target.value)} placeholder="Search room…" className="mt-1 min-h-10 w-full rounded-lg border border-sand-300 px-3 text-sm font-normal text-ink-900"/></label>
         <label className="text-xs font-semibold text-ink-600">Guest type<select value={typeFilter} onChange={e=>setTypeFilter(e.target.value)} className="mt-1 min-h-10 w-full rounded-lg border border-sand-300 bg-white px-3 text-sm font-normal text-ink-900"><option>All</option><option>Family</option><option>Friend</option></select></label>
         <label className="text-xs font-semibold text-ink-600">Check-out date<input type="date" value={checkoutFilter} onChange={e=>setCheckoutFilter(e.target.value)} className="mt-1 min-h-10 w-full rounded-lg border border-sand-300 px-3 text-sm font-normal text-ink-900"/></label>
-        <div className="sm:col-span-2 lg:col-span-4"><button onClick={()=>{setGlobalSearch('');setRoomFilter('');setTypeFilter('All');setCheckinFilter(localToday());setCheckoutFilter('');}} className="text-xs font-semibold text-teal-800 underline">Clear filters</button><span className="ml-3 text-xs text-ink-500">Showing {filteredRecords.length} of {records.length} guest records for {checkinFilter}. Excel export uses these filters.</span></div>
+        <div className="sm:col-span-2 lg:col-span-4"><button onClick={()=>{setGlobalSearch('');setRoomFilter('');setTypeFilter('All');setCheckinFilter('');setCheckoutFilter('');}} className="text-xs font-semibold text-teal-800 underline">Clear filters</button><span className="ml-3 text-xs text-ink-500">Showing {filteredRecords.length} of {records.length} guest records. Select a check-in date to narrow the list. Excel export uses these filters.</span></div>
       </div>
       <div className="overflow-hidden rounded-2xl border border-sand-200 bg-white">
         {loading ? <div className="p-10 text-center text-sm text-ink-600">Loading guest records…</div> : filteredRecords.length === 0 ? <div className="p-10 text-center text-sm text-ink-600">No guest check-ins have been submitted yet.</div> : (
