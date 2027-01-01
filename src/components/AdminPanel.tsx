@@ -10,6 +10,8 @@ type CheckIn = {
   identity_proof_path: string | null; address_proof_path: string | null; created_at: string;
 };
 type ProofKind = 'identity' | 'address';
+type CheckInEditDraft = {guest_name:string;phone_number:string;email:string;facebook:string;adults:number;children:number;guest_type:'Family'|'Friend';checkin_date:string;checkout_date:string};
+function localToday():string{const now=new Date();return `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;}
 type RoomRow = {id:string;room_number:string;default_adults:number;default_children:number;total_capacity:number|null;is_active:boolean};
 
 function objectPath(path: string | null): string | null {
@@ -43,7 +45,11 @@ export function AdminPanel({email,role,onLogout,onNewCheckIn}: {email:string;rol
   const [exporting, setExporting] = useState(false);
   const [roomFilter,setRoomFilter]=useState('');
   const [typeFilter,setTypeFilter]=useState('All');
-  const [checkinFilter,setCheckinFilter]=useState('');
+  const [checkinFilter,setCheckinFilter]=useState(localToday());
+  const [globalSearch,setGlobalSearch]=useState('');
+  const [editingRecord,setEditingRecord]=useState<CheckIn|null>(null);
+  const [editDraft,setEditDraft]=useState<CheckInEditDraft|null>(null);
+  const [savingEdit,setSavingEdit]=useState(false);
   const [checkoutFilter,setCheckoutFilter]=useState('');
   const [staffName,setStaffName]=useState('');
   const [staffUsername,setStaffUsername]=useState('');
@@ -59,7 +65,12 @@ export function AdminPanel({email,role,onLogout,onNewCheckIn}: {email:string;rol
   const [deletingId,setDeletingId]=useState<string|null>(null);
   const [pendingDeleteStaff,setPendingDeleteStaff]=useState<{id:string;username:string;full_name:string;role:string}|null>(null);
   const [deletingStaffId,setDeletingStaffId]=useState<string|null>(null);
-  const filteredRecords=records.filter(r=>(!roomFilter||r.room_number.toLowerCase().includes(roomFilter.trim().toLowerCase()))&&(typeFilter==='All'||r.guest_type===typeFilter)&&(!checkinFilter||r.checkin_date===checkinFilter)&&(!checkoutFilter||r.checkout_date===checkoutFilter));
+  const filteredRecords=records.filter(r=>{
+    const q=globalSearch.trim().toLowerCase();
+    const matchesSearch=!q||[r.id,r.room_number,r.guest_name,r.phone_number,r.email??'',r.facebook??'',r.guest_type,r.checkin_date,r.checkout_date,new Date(r.created_at).toLocaleString('en-IN')].some(value=>String(value).toLowerCase().includes(q));
+    return matchesSearch&&(!roomFilter||r.room_number.toLowerCase().includes(roomFilter.trim().toLowerCase()))&&(typeFilter==='All'||r.guest_type===typeFilter)&&(!checkinFilter||r.checkin_date===checkinFilter)&&(!checkoutFilter||r.checkout_date===checkoutFilter);
+  });
+  const roomsCheckingIn= new Set(filteredRecords.map(record=>record.room_number)).size;
 
   const loadRecords = useCallback(async () => {
     if (!supabase) return;
@@ -93,6 +104,28 @@ export function AdminPanel({email,role,onLogout,onNewCheckIn}: {email:string;rol
     const {data,error:saveError}=await supabase.from('rooms').update({room_number:roomNumber,default_adults:room.default_adults,default_children:room.default_children,is_active:room.is_active}).eq('id',room.id).select('id,room_number,default_adults,default_children,total_capacity,is_active').single();
     if(saveError)setRoomsError(saveError.message); else setRooms(current=>current.map(item=>item.id===room.id?data as RoomRow:item));
     setRoomSavingId(null);
+  }
+
+  function beginEdit(record:CheckIn){
+    setEditingRecord(record);
+    setEditDraft({guest_name:record.guest_name,phone_number:record.phone_number,email:record.email??'',facebook:record.facebook??'',adults:record.adults,children:record.children,guest_type:record.guest_type as 'Family'|'Friend',checkin_date:record.checkin_date,checkout_date:record.checkout_date});
+    setError('');
+  }
+  async function saveCheckInUpdate(event:React.FormEvent){
+    event.preventDefault();
+    if(!supabase||!editingRecord||!editDraft||!['admin','owner'].includes(role)||savingEdit)return;
+    if(!editDraft.guest_name.trim()||editDraft.guest_name.trim().length<2){setError('Guest name must contain at least 2 characters.');return;}
+    if(!Number.isInteger(editDraft.adults)||!Number.isInteger(editDraft.children)||editDraft.adults<0||editDraft.children<0||editDraft.adults+editDraft.children<1){setError('Guest count must be valid and include at least one person.');return;}
+    if(!editDraft.checkin_date||!editDraft.checkout_date||editDraft.checkout_date<=editDraft.checkin_date){setError('Check-out date must be later than check-in date.');return;}
+    setSavingEdit(true);setError('');
+    try{
+      const {data}=await supabase.auth.getSession();const token=data.session?.access_token;if(!token)throw new Error('Session expired. Please sign in again.');
+      const response=await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/update-checkin`,{method:'POST',headers:{'Content-Type':'application/json',apikey:import.meta.env.VITE_SUPABASE_ANON_KEY,Authorization:`Bearer ${token}`},body:JSON.stringify({checkinId:editingRecord.id,...editDraft})});
+      const result=await response.json();if(!response.ok||!result.success)throw new Error(result.error??'Unable to update check-in.');
+      setRecords(current=>current.map(record=>record.id===editingRecord.id?{...record,...result.record}:record));
+      setEditingRecord(null);setEditDraft(null);
+    }catch(err){setError(err instanceof Error?err.message:'Unable to update check-in.');}
+    finally{setSavingEdit(false);}
   }
 
   async function deleteCheckIn(record: CheckIn) {
@@ -306,25 +339,27 @@ export function AdminPanel({email,role,onLogout,onNewCheckIn}: {email:string;rol
         <p className="border-t border-sand-200 px-4 py-3 text-xs text-ink-500">Unavailable rooms remain visible but cannot be selected. Date conflicts are calculated separately from existing bookings.</p>
       </section>}
       {activeSection==='checkins'&&<>
-      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <div className="rounded-2xl border border-sand-200 bg-white p-4"><p className="text-xs text-ink-600">Total check-ins</p><p className="mt-1 text-2xl font-semibold tabular-nums">{filteredRecords.length}</p></div>
+      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="rounded-2xl border border-sand-200 bg-white p-4"><p className="text-xs text-ink-600">Check-ins on selected date</p><p className="mt-1 text-2xl font-semibold tabular-nums">{filteredRecords.length}</p></div>
+        <div className="rounded-2xl border border-sand-200 bg-white p-4"><p className="text-xs text-ink-600">Rooms checking in</p><p className="mt-1 text-2xl font-semibold tabular-nums">{roomsCheckingIn}</p></div>
         <div className="rounded-2xl border border-sand-200 bg-white p-4"><p className="text-xs text-ink-600">Adults</p><p className="mt-1 text-2xl font-semibold tabular-nums">{filteredRecords.reduce((sum, row) => sum + row.adults, 0)}</p></div>
         <div className="rounded-2xl border border-sand-200 bg-white p-4"><p className="text-xs text-ink-600">Children</p><p className="mt-1 text-2xl font-semibold tabular-nums">{filteredRecords.reduce((sum, row) => sum + row.children, 0)}</p></div>
       </div>
       {error && <div role="alert" className="mb-4 rounded-xl border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700">{error}</div>}
 
       <div className="mb-4 grid grid-cols-1 gap-3 rounded-2xl border border-sand-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
+        <label className="text-xs font-semibold text-ink-600 sm:col-span-2">Search all guest fields<input value={globalSearch} onChange={e=>setGlobalSearch(e.target.value)} placeholder="Name, phone, room, email, Facebook, guest type, dates…" className="mt-1 min-h-10 w-full rounded-lg border border-sand-300 px-3 text-sm font-normal text-ink-900"/></label>
+        <label className="text-xs font-semibold text-ink-600">For Date<input aria-label="For Date" type="date" value={checkinFilter} onChange={e=>setCheckinFilter(e.target.value)} className="mt-1 min-h-10 w-full rounded-lg border border-sand-300 px-3 text-sm font-normal text-ink-900"/></label>
         <label className="text-xs font-semibold text-ink-600">Room number<input value={roomFilter} onChange={e=>setRoomFilter(e.target.value)} placeholder="Search room…" className="mt-1 min-h-10 w-full rounded-lg border border-sand-300 px-3 text-sm font-normal text-ink-900"/></label>
         <label className="text-xs font-semibold text-ink-600">Guest type<select value={typeFilter} onChange={e=>setTypeFilter(e.target.value)} className="mt-1 min-h-10 w-full rounded-lg border border-sand-300 bg-white px-3 text-sm font-normal text-ink-900"><option>All</option><option>Family</option><option>Friend</option></select></label>
-        <label className="text-xs font-semibold text-ink-600">Check-in date<input type="date" value={checkinFilter} onChange={e=>setCheckinFilter(e.target.value)} className="mt-1 min-h-10 w-full rounded-lg border border-sand-300 px-3 text-sm font-normal text-ink-900"/></label>
         <label className="text-xs font-semibold text-ink-600">Check-out date<input type="date" value={checkoutFilter} onChange={e=>setCheckoutFilter(e.target.value)} className="mt-1 min-h-10 w-full rounded-lg border border-sand-300 px-3 text-sm font-normal text-ink-900"/></label>
-        <div className="sm:col-span-2 lg:col-span-4"><button onClick={()=>{setRoomFilter('');setTypeFilter('All');setCheckinFilter('');setCheckoutFilter('');}} className="text-xs font-semibold text-teal-800 underline">Clear filters</button><span className="ml-3 text-xs text-ink-500">Showing {filteredRecords.length} of {records.length} guest records. Excel export uses these filters.</span></div>
+        <div className="sm:col-span-2 lg:col-span-4"><button onClick={()=>{setGlobalSearch('');setRoomFilter('');setTypeFilter('All');setCheckinFilter(localToday());setCheckoutFilter('');}} className="text-xs font-semibold text-teal-800 underline">Clear filters</button><span className="ml-3 text-xs text-ink-500">Showing {filteredRecords.length} of {records.length} guest records for {checkinFilter}. Excel export uses these filters.</span></div>
       </div>
       <div className="overflow-hidden rounded-2xl border border-sand-200 bg-white">
         {loading ? <div className="p-10 text-center text-sm text-ink-600">Loading guest records…</div> : filteredRecords.length === 0 ? <div className="p-10 text-center text-sm text-ink-600">No guest check-ins have been submitted yet.</div> : (
           <div className="overflow-x-auto"><table className="w-full min-w-[1000px] table-fixed text-left text-sm">
-            <colgroup><col className="w-[15%]"/><col className="w-[6%]"/><col className="w-[8%]"/><col className="w-[8%]"/><col className="w-[8%]"/><col className="w-[6%]"/><col className="w-[11%]"/><col className="w-[28%]"/>{role==='owner'&&<col className="w-[10%]"/>}</colgroup>
-            <thead className="bg-sand-100 text-xs uppercase tracking-wide text-ink-600"><tr>{['Guest / Contact','Room','Guests','Check-in','Check-out','Type','Submitted','Verification documents'].map(label => <th key={label} className="px-4 py-3 font-semibold">{label}</th>)}{role==='owner'&&<th className="px-4 py-3 font-semibold">Actions</th>}</tr></thead>
+            <colgroup><col className="w-[15%]"/><col className="w-[6%]"/><col className="w-[8%]"/><col className="w-[8%]"/><col className="w-[8%]"/><col className="w-[6%]"/><col className="w-[11%]"/><col className="w-[28%]"/>{(role==='owner'||role==='admin')&&<col className="w-[14%]"/>}</colgroup>
+            <thead className="bg-sand-100 text-xs uppercase tracking-wide text-ink-600"><tr>{['Guest / Contact','Room','Guests','Check-in','Check-out','Type','Submitted','Verification documents'].map(label => <th key={label} className="px-4 py-3 font-semibold">{label}</th>)}{(role==='owner'||role==='admin')&&<th className="px-4 py-3 font-semibold">Actions</th>}</tr></thead>
             <tbody className="divide-y divide-sand-200">{filteredRecords.map(record => <tr key={record.id} className="align-middle hover:bg-sand-50">
               <td className="px-4 py-4"><p className="break-words font-semibold">{record.guest_name}</p><p className="mt-1 break-words text-xs text-ink-600">{record.phone_number}</p>{record.email && <p className="break-all text-xs text-ink-600">{record.email}</p>}{record.facebook && <p className="break-all text-xs text-ink-600">{record.facebook}</p>}</td>
               <td className="px-4 py-4 font-semibold">#{record.room_number}</td>
@@ -345,13 +380,14 @@ export function AdminPanel({email,role,onLogout,onNewCheckIn}: {email:string;rol
                   })}
                 </div>
               </td>
-              {role==='owner'&&<td className="px-4 py-4"><button type="button" onClick={()=>setPendingDelete(record)} disabled={deletingId!==null} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-red-200 px-3 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"><Trash2 className="h-3.5 w-3.5"/>Delete</button></td>}
+              {(role==='owner'||role==='admin')&&<td className="px-4 py-4"><div className="flex flex-col gap-2"><button type="button" onClick={()=>beginEdit(record)} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-sand-300 px-3 text-xs font-semibold hover:bg-sand-100"><Save className="h-3.5 w-3.5"/>Update</button>{role==='owner'&&<button type="button" onClick={()=>setPendingDelete(record)} disabled={deletingId!==null} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-red-200 px-3 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"><Trash2 className="h-3.5 w-3.5"/>Delete</button>}</div></td>}
             </tr>)}</tbody>
           </table></div>
         )}
       </div>
       <p className="mt-3 text-xs text-ink-400">The Excel workbook includes guest details, correctly formatted stay dates, and Yes/No document indicators. Verification images remain available only through the secure preview and download controls above.</p>
       </>}
+      {editingRecord&&editDraft&&(role==='admin'||role==='owner')&&<div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="edit-checkin-title"><form onSubmit={saveCheckInUpdate} className="max-h-[90vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl"><div className="flex items-start justify-between gap-3"><div><h3 id="edit-checkin-title" className="text-lg font-semibold text-ink-900">Update check-in</h3><p className="mt-1 text-xs text-ink-500">Room #{editingRecord.room_number} · Update guest details and stay dates.</p></div><button type="button" onClick={()=>{setEditingRecord(null);setEditDraft(null);}} aria-label="Close update form" className="rounded-lg p-2 hover:bg-sand-100"><X className="h-5 w-5"/></button></div><div className="grid gap-3 sm:grid-cols-2"><label className="text-xs font-semibold text-ink-600 sm:col-span-2">Guest name<input required minLength={2} value={editDraft.guest_name} onChange={e=>setEditDraft({...editDraft,guest_name:e.target.value})} className="mt-1 min-h-10 w-full rounded-lg border border-sand-300 px-3 text-sm font-normal"/></label><label className="text-xs font-semibold text-ink-600">Phone number<input required value={editDraft.phone_number} onChange={e=>setEditDraft({...editDraft,phone_number:e.target.value})} className="mt-1 min-h-10 w-full rounded-lg border border-sand-300 px-3 text-sm font-normal"/></label><label className="text-xs font-semibold text-ink-600">Email<input type="email" value={editDraft.email} onChange={e=>setEditDraft({...editDraft,email:e.target.value})} className="mt-1 min-h-10 w-full rounded-lg border border-sand-300 px-3 text-sm font-normal"/></label><label className="text-xs font-semibold text-ink-600">Facebook<input value={editDraft.facebook} onChange={e=>setEditDraft({...editDraft,facebook:e.target.value})} className="mt-1 min-h-10 w-full rounded-lg border border-sand-300 px-3 text-sm font-normal"/></label><label className="text-xs font-semibold text-ink-600">Guest type<select value={editDraft.guest_type} onChange={e=>setEditDraft({...editDraft,guest_type:e.target.value as 'Family'|'Friend'})} className="mt-1 min-h-10 w-full rounded-lg border border-sand-300 bg-white px-3 text-sm font-normal"><option>Family</option><option>Friend</option></select></label><label className="text-xs font-semibold text-ink-600">Adults<input type="number" min="0" step="1" required value={editDraft.adults} onChange={e=>setEditDraft({...editDraft,adults:Number(e.target.value)})} className="mt-1 min-h-10 w-full rounded-lg border border-sand-300 px-3 text-sm font-normal"/></label><label className="text-xs font-semibold text-ink-600">Children<input type="number" min="0" step="1" required value={editDraft.children} onChange={e=>setEditDraft({...editDraft,children:Number(e.target.value)})} className="mt-1 min-h-10 w-full rounded-lg border border-sand-300 px-3 text-sm font-normal"/></label><label className="text-xs font-semibold text-ink-600">Check-in date<input type="date" required value={editDraft.checkin_date} onChange={e=>setEditDraft({...editDraft,checkin_date:e.target.value})} className="mt-1 min-h-10 w-full rounded-lg border border-sand-300 px-3 text-sm font-normal"/></label><label className="text-xs font-semibold text-ink-600">Check-out date<input type="date" required min={editDraft.checkin_date} value={editDraft.checkout_date} onChange={e=>setEditDraft({...editDraft,checkout_date:e.target.value})} className="mt-1 min-h-10 w-full rounded-lg border border-sand-300 px-3 text-sm font-normal"/></label></div><div className="flex justify-end gap-2 border-t border-sand-200 pt-4"><button type="button" onClick={()=>{setEditingRecord(null);setEditDraft(null);}} disabled={savingEdit} className="min-h-10 rounded-lg border border-sand-300 px-4 text-sm font-semibold">Cancel</button><button type="submit" disabled={savingEdit} className="min-h-10 rounded-lg bg-teal-800 px-4 text-sm font-semibold text-white disabled:opacity-60">{savingEdit?'Updating…':'Save update'}</button></div></form></div>}
       {pendingDeleteStaff && role==='owner' && <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4" role="alertdialog" aria-modal="true" aria-labelledby="delete-staff-title" aria-describedby="delete-staff-description"><div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"><h3 id="delete-staff-title" className="text-lg font-semibold text-ink-900">Delete staff account?</h3><p id="delete-staff-description" className="mt-2 text-sm text-ink-600">Are you sure you want to permanently delete <strong>{pendingDeleteStaff.full_name}</strong> (<strong>{pendingDeleteStaff.username}</strong>)? They will no longer be able to sign in. This cannot be undone.</p><div className="mt-6 flex justify-end gap-2"><button type="button" onClick={()=>setPendingDeleteStaff(null)} disabled={deletingStaffId!==null} className="min-h-10 rounded-lg border border-sand-300 px-4 text-sm font-semibold">Cancel</button><button type="button" onClick={()=>void deleteStaffAccount(pendingDeleteStaff)} disabled={deletingStaffId!==null} className="min-h-10 rounded-lg bg-red-700 px-4 text-sm font-semibold text-white disabled:opacity-60">{deletingStaffId===pendingDeleteStaff.id?'Deleting…':'Delete staff account'}</button></div></div></div>}
       {pendingDelete && role==='owner' && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="alertdialog" aria-modal="true" aria-labelledby="delete-checkin-title" aria-describedby="delete-checkin-description"><div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"><h3 id="delete-checkin-title" className="text-lg font-semibold text-ink-900">Delete this check-in?</h3><p id="delete-checkin-description" className="mt-2 text-sm text-ink-600">Are you sure you want to permanently delete the check-in for <strong>{pendingDelete.guest_name}</strong> in room <strong>#{pendingDelete.room_number}</strong>? This action cannot be undone.</p><div className="mt-6 flex justify-end gap-2"><button type="button" onClick={()=>setPendingDelete(null)} disabled={deletingId!==null} className="min-h-10 rounded-lg border border-sand-300 px-4 text-sm font-semibold">Cancel</button><button type="button" onClick={()=>void deleteCheckIn(pendingDelete)} disabled={deletingId!==null} className="min-h-10 rounded-lg bg-red-700 px-4 text-sm font-semibold text-white disabled:opacity-60">{deletingId===pendingDelete.id?'Deleting…':'Delete check-in'}</button></div></div></div>}
       {image && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4" role="dialog" aria-modal="true" aria-label={image.title} onClick={() => setImage(null)}><div className="relative max-h-[90vh] w-full max-w-4xl rounded-2xl bg-white p-3 shadow-2xl" onClick={event => event.stopPropagation()}><div className="mb-3 flex items-center justify-between gap-3"><p className="text-sm font-semibold">{image.title}</p><button onClick={() => setImage(null)} aria-label="Close image preview" className="rounded-lg p-2 hover:bg-sand-100"><X className="h-5 w-5"/></button></div><img src={image.url} alt={image.title} className="mx-auto max-h-[75vh] max-w-full object-contain"/><a href={image.url} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-2 rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white"><ImageIcon className="h-4 w-4"/>Open original image</a></div></div>}
