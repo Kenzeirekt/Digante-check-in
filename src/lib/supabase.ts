@@ -34,7 +34,7 @@ export async function fetchActiveRooms(checkinDate?: string, checkoutDate?: stri
 
   const {data, error} = await supabase
     .from('rooms')
-    .select('id, room_number, default_adults, default_children, total_capacity, is_active')
+    .select('id, room_number, default_adults, default_children, total_capacity, fixed_cots, possible_extra_beds, is_active')
     .order('room_number', {ascending: true});
 
   if (error) {
@@ -43,7 +43,7 @@ export async function fetchActiveRooms(checkinDate?: string, checkoutDate?: stri
 
   if (!data || data.length === 0) {
     throw new Error(
-      'No active rooms were found in the database. Please add active rooms in Supabase before accepting check-ins.',
+      'No rooms were found in the database. Please add room records in Supabase before accepting check-ins.',
     );
   }
 
