@@ -22,8 +22,13 @@ export function Header({isAdmin,adminEmail,onLogin,onOpenAdmin,onLogout}: Header
   }
   return (
     <header className="border-b border-sand-200 bg-white">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-5 sm:px-8 sm:py-6">
-        <div><h1 className="font-display text-2xl font-semibold tracking-wide text-teal-800 sm:text-3xl">DIGANTE RESORTS</h1><p className="mt-0.5 text-sm font-medium text-ink-600">Guest Check-In</p></div>
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-8 sm:py-5">
+        <div className="min-w-0">
+          <h1 className="font-display text-2xl font-semibold tracking-wide text-teal-800 sm:text-3xl">DIGANTE RESORTS</h1>
+          <p className="mt-0.5 text-sm font-medium text-ink-600">Guest Check-In · Modarmani</p>
+          <p className="mt-1 text-xs leading-relaxed text-ink-500">A Unit of Digante Resorts and Tourism Pvt Ltd</p>
+          <p className="text-xs leading-relaxed text-ink-500">A-9/248, Kalyani, Nadia, West Bengal 741235</p>
+        </div>
         <div className="flex items-center gap-2">
           {isAdmin ? <><button onClick={onOpenAdmin} className="min-h-10 rounded-xl border border-teal-700/30 px-3 text-sm font-semibold text-teal-800 hover:bg-teal-700/5">Admin Panel</button><button onClick={() => void onLogout()} className="min-h-10 rounded-xl border border-sand-300 px-3 text-sm font-semibold hover:bg-sand-100">Sign out</button></> : <button onClick={() => setShowLogin(true)} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-sand-300 bg-white px-3 text-sm font-semibold text-ink-900 hover:bg-sand-100"><LockKeyhole className="h-4 w-4"/>Admin Login</button>}
         </div>
