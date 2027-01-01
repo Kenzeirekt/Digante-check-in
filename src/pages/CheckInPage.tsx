@@ -285,7 +285,7 @@ export function CheckInPage() {
     <div className="flex min-h-dvh flex-col bg-sand-50 text-ink-900">
       <header className="border-b border-sand-200 bg-white">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-8">
-          <div><h1 className="font-display text-2xl font-semibold tracking-wide text-teal-800">DIGANTE RESORTS</h1><p className="text-xs text-ink-500">{isStaff?'Staff Check-In Portal':'Guest Check-In Portal'}</p></div>
+          <div className="min-w-0"><h1 className="font-display text-2xl font-semibold tracking-wide text-teal-800">DIGANTE RESORTS</h1><p className="text-xs text-ink-500">{isStaff?'Staff Check-In Portal':'Guest Check-In Portal'} · Modarmani</p><p className="mt-1 text-xs leading-relaxed text-ink-500">A Unit of Digante Resorts and Tourism Pvt Ltd</p><p className="text-xs leading-relaxed text-ink-500">A-9/248, Kalyani, Nadia, West Bengal 741235</p></div>
           <div className="flex flex-wrap items-center gap-2"><span className="hidden text-xs text-ink-500 sm:inline">{accountEmail}</span>{isStaff&&<button onClick={()=>{setShowDashboard(true);setShowHistory(false);}} className="min-h-10 rounded-xl border border-sand-300 px-3 text-sm font-semibold">Dashboard</button>}{!isStaff&&<button onClick={()=>setShowHistory(v=>!v)} className="min-h-10 rounded-xl border border-sand-300 px-3 text-sm font-semibold">{showHistory?'New check-in':'My check-ins'}</button>}<button onClick={()=>void handleLogout()} className="min-h-10 rounded-xl bg-teal-800 px-3 text-sm font-semibold text-white">Sign out</button></div>
         </div>
       </header>
