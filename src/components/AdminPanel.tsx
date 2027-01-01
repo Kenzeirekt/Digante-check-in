@@ -12,7 +12,7 @@ type CheckIn = {
 type ProofKind = 'identity' | 'address';
 type CheckInEditDraft = {guest_name:string;phone_number:string;email:string;facebook:string;adults:number;children:number;guest_type:'Family'|'Friend';checkin_date:string;checkout_date:string};
 function localToday():string{const now=new Date();return `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;}
-type RoomRow = {id:string;room_number:string;default_adults:number;default_children:number;total_capacity:number|null;is_active:boolean};
+type RoomRow = {id:string;room_number:string;default_adults:number;default_children:number;total_capacity:number|null;fixed_cots:number;possible_extra_beds:number;is_active:boolean};
 
 function objectPath(path: string | null): string | null {
   if (!path) return null;
@@ -87,12 +87,12 @@ export function AdminPanel({email,role,onLogout,onNewCheckIn}: {email:string;rol
   const loadRooms = useCallback(async () => {
     if (!supabase) return;
     setRoomsLoading(true); setRoomsError('');
-    const {data,error:queryError}=await supabase.from('rooms').select('id,room_number,default_adults,default_children,total_capacity,is_active').order('room_number',{ascending:true});
+    const {data,error:queryError}=await supabase.from('rooms').select('id,room_number,default_adults,default_children,total_capacity,fixed_cots,possible_extra_beds,is_active').order('room_number',{ascending:true});
     if(queryError)setRoomsError(queryError.message); else setRooms((data??[]) as RoomRow[]);
     setRoomsLoading(false);
   }, []);
   useEffect(() => { if(role==='admin'||role==='owner') {void loadRooms();void loadStaff();} }, [role,loadRooms]);
-  function updateRoomDraft(id:string,field:'room_number'|'default_adults'|'default_children'|'is_active',value:string|number|boolean) {
+  function updateRoomDraft(id:string,field:'room_number'|'default_adults'|'default_children'|'fixed_cots'|'possible_extra_beds'|'is_active',value:string|number|boolean) {
     setRooms(current=>current.map(room=>room.id===id?{...room,[field]:value}:room));
   }
   async function saveRoom(room:RoomRow) {
@@ -100,8 +100,9 @@ export function AdminPanel({email,role,onLogout,onNewCheckIn}: {email:string;rol
     const roomNumber=room.room_number.trim();
     if(!roomNumber){setRoomsError('Room number cannot be empty.');return;}
     if(!Number.isInteger(room.default_adults)||room.default_adults<0||!Number.isInteger(room.default_children)||room.default_children<0){setRoomsError('Accommodation defaults must be whole numbers of zero or more.');return;}
+    if(!Number.isInteger(room.fixed_cots)||room.fixed_cots<0||!Number.isInteger(room.possible_extra_beds)||room.possible_extra_beds<0){setRoomsError('Fixed cots and possible extra beds must be whole numbers of zero or more.');return;}
     setRoomSavingId(room.id);setRoomsError('');
-    const {data,error:saveError}=await supabase.from('rooms').update({room_number:roomNumber,default_adults:room.default_adults,default_children:room.default_children,is_active:room.is_active}).eq('id',room.id).select('id,room_number,default_adults,default_children,total_capacity,is_active').single();
+    const {data,error:saveError}=await supabase.from('rooms').update({room_number:roomNumber,default_adults:room.default_adults,default_children:room.default_children,fixed_cots:room.fixed_cots,possible_extra_beds:room.possible_extra_beds,is_active:room.is_active}).eq('id',room.id).select('id,room_number,default_adults,default_children,total_capacity,fixed_cots,possible_extra_beds,is_active').single();
     if(saveError)setRoomsError(saveError.message); else setRooms(current=>current.map(item=>item.id===room.id?data as RoomRow:item));
     setRoomSavingId(null);
   }
@@ -327,16 +328,18 @@ export function AdminPanel({email,role,onLogout,onNewCheckIn}: {email:string;rol
       {activeSection==='rooms'&&(role==='admin'||role==='owner')&&<section className="mb-5 overflow-hidden rounded-2xl border border-sand-200 bg-white">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-sand-200 p-4"><div><h3 className="font-semibold text-ink-900">Room Inventory & Availability</h3><p className="mt-1 text-xs text-ink-500">Edit existing room records. Accommodation values are defaults, not maximum occupancy.</p></div><button onClick={()=>void loadRooms()} disabled={roomsLoading} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-sand-300 px-3 text-xs font-semibold disabled:opacity-50"><RefreshCw className="h-3.5 w-3.5"/>{roomsLoading?'Loading…':'Refresh rooms'}</button></div>
         {roomsError&&<p role="alert" className="border-b border-danger-200 bg-danger-50 px-4 py-2 text-sm text-danger-700">{roomsError}</p>}
-        {roomsLoading?<p className="p-6 text-sm text-ink-500">Loading room inventory…</p>:<div className="overflow-x-auto"><table className="w-full min-w-[700px] text-left text-sm">
-          <thead className="bg-sand-100 text-xs uppercase tracking-wide text-ink-600"><tr><th className="px-4 py-3">Room number</th><th className="px-4 py-3">Default adults</th><th className="px-4 py-3">Default children</th><th className="px-4 py-3">Availability</th><th className="px-4 py-3">Save</th></tr></thead>
+        {roomsLoading?<p className="p-6 text-sm text-ink-500">Loading room inventory…</p>:<div className="overflow-x-auto"><table className="w-full min-w-[980px] text-left text-sm">
+          <thead className="bg-sand-100 text-xs uppercase tracking-wide text-ink-600"><tr><th className="px-4 py-3">Room number</th><th className="px-4 py-3">Default adults</th><th className="px-4 py-3">Default children</th><th className="px-4 py-3">Pull-out beds / fixed cots</th><th className="px-4 py-3">Possible additional beds</th><th className="px-4 py-3">Availability</th><th className="px-4 py-3">Save</th></tr></thead>
           <tbody className="divide-y divide-sand-200">{rooms.map(room=><tr key={room.id} className="hover:bg-sand-50">
             <td className="px-4 py-2"><input aria-label="Room number" value={room.room_number} onChange={e=>updateRoomDraft(room.id,'room_number',e.target.value)} className="min-h-9 w-28 rounded-lg border border-sand-300 px-2"/></td>
             <td className="px-4 py-2"><input aria-label="Default adults" type="number" min="0" step="1" value={room.default_adults} onChange={e=>updateRoomDraft(room.id,'default_adults',Number(e.target.value))} className="min-h-9 w-24 rounded-lg border border-sand-300 px-2"/></td>
             <td className="px-4 py-2"><input aria-label="Default children" type="number" min="0" step="1" value={room.default_children} onChange={e=>updateRoomDraft(room.id,'default_children',Number(e.target.value))} className="min-h-9 w-24 rounded-lg border border-sand-300 px-2"/></td>
+            <td className="px-4 py-2"><input aria-label="Pull-out beds or fixed cots" type="number" min="0" step="1" value={room.fixed_cots} onChange={e=>updateRoomDraft(room.id,'fixed_cots',Number(e.target.value))} className="min-h-9 w-24 rounded-lg border border-sand-300 px-2"/></td>
+            <td className="px-4 py-2"><input aria-label="Possible additional beds" type="number" min="0" step="1" value={room.possible_extra_beds} onChange={e=>updateRoomDraft(room.id,'possible_extra_beds',Number(e.target.value))} className="min-h-9 w-24 rounded-lg border border-sand-300 px-2"/></td>
             <td className="px-4 py-2"><label className="inline-flex items-center gap-2 text-xs font-semibold"><input type="checkbox" checked={room.is_active} onChange={e=>updateRoomDraft(room.id,'is_active',e.target.checked)} className="h-4 w-4 accent-teal-700"/><span className={room.is_active?'text-teal-800':'text-ink-500'}>{room.is_active?'Available':'Unavailable'}</span></label></td>
             <td className="px-4 py-2"><button onClick={()=>void saveRoom(room)} disabled={roomSavingId!==null} className="inline-flex min-h-9 items-center gap-2 rounded-lg bg-teal-800 px-3 text-xs font-semibold text-white disabled:opacity-50"><Save className="h-3.5 w-3.5"/>{roomSavingId===room.id?'Saving…':'Save'}</button></td>
           </tr>)}</tbody></table></div>}
-        <p className="border-t border-sand-200 px-4 py-3 text-xs text-ink-500">Unavailable rooms remain visible but cannot be selected. Date conflicts are calculated separately from existing bookings.</p>
+        <p className="border-t border-sand-200 px-4 py-3 text-xs text-ink-500">All rooms remain visible in guest room selection. Inactive rooms and rooms already booked for the selected dates are marked unavailable and cannot be selected. Bed counts are informational and do not automatically increase the default guest count.</p>
       </section>}
       {activeSection==='checkins'&&<>
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
