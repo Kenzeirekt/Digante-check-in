@@ -22,9 +22,9 @@ export function Header({isAdmin,adminEmail,onLogin,onOpenAdmin,onLogout}: Header
   }
   return (
     <header className="border-b border-sand-200 bg-white">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-8 sm:py-5">
+      <div className="mx-auto flex w-full max-w-[1680px] flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6 sm:py-5 xl:px-8">
         <div className="min-w-0">
-          <div className="flex min-w-0 items-center gap-3"><img src="/assets/Digante%20Freedom%20to%20Breathe%20Logo.png" alt="Digante Resorts logo" className="h-14 w-14 shrink-0 object-contain sm:h-16 sm:w-16"/><div className="min-w-0"><h1 className="font-display text-2xl font-semibold tracking-wide text-teal-800 sm:text-3xl">DIGANTE RESORTS</h1>
+          <div className="flex min-w-0 items-center gap-3"><img src="/assets/Digante%20Freedom%20to%20Breathe%20Logo.png" alt="Digante Resorts logo" className="h-24 w-24 shrink-0 object-contain sm:h-28 sm:w-28"/><div className="min-w-0"><h1 className="font-display text-2xl font-semibold tracking-wide text-teal-800 sm:text-3xl">DIGANTE RESORTS</h1>
           <p className="mt-0.5 text-sm font-medium text-ink-600">Guest Check-In · Modarmani</p>
           <p className="mt-1 text-xs leading-relaxed text-ink-500">A Unit of Digante Resorts and Tourism Pvt Ltd</p>
           <p className="text-xs leading-relaxed text-ink-500">A-9/248, Kalyani, Nadia, West Bengal 741235</p></div></div>
