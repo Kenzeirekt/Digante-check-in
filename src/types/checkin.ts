@@ -6,6 +6,8 @@ export interface Room {
   default_adults: number;
   default_children: number;
   total_capacity: number | null;
+  fixed_cots: number;
+  possible_extra_beds: number;
   is_active: boolean;
   isAvailable?: boolean;
   unavailableReason?: string;
