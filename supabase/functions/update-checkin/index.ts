@@ -38,12 +38,13 @@ Deno.serve(async(req:Request)=>{
  if(guestType!=='Family'&&guestType!=='Friend')return jsonResponse({success:false,error:'Guest type must be Family or Friend.'},400);
  if(!Number.isInteger(adults)||!Number.isInteger(children)||adults<0||children<0||adults+children<1)return jsonResponse({success:false,error:'Guest counts must be whole numbers and include at least one person.'},400);
  if(!validDate(checkinDate)||!validDate(checkoutDate)||checkoutDate<=checkinDate)return jsonResponse({success:false,error:'Check-in and check-out dates must be valid, and check-out must be later.'},400);
- const {data:existing,error:readError}=await db.from('guest_checkins').select('id,room_id,room_number').eq('id',checkinId).maybeSingle();
+ const {data:existing,error:readError}=await db.from('guest_checkins').select('id,room_id,room_number,created_by,created_at').eq('id',checkinId).maybeSingle();
  if(readError)return jsonResponse({success:false,error:'Unable to load the existing check-in.'},500);
  if(!existing)return jsonResponse({success:false,error:'This check-in no longer exists. Refresh the dashboard.'},404);
- const {data:overlap,error:overlapError}=await db.from('guest_checkins').select('id').eq('room_id',existing.room_id).neq('id',checkinId).lt('checkin_date',checkoutDate).gt('checkout_date',checkinDate).limit(1).maybeSingle();
+ const {data:overlap,error:overlapError}=await db.from('guest_checkins').select('id,created_by,created_at').eq('room_id',existing.room_id).neq('id',checkinId).lt('checkin_date',checkoutDate).gt('checkout_date',checkinDate);
  if(overlapError)return jsonResponse({success:false,error:'Unable to verify room availability. Please try again.'},500);
- if(overlap)return jsonResponse({success:false,error:'The updated dates conflict with another booking for this room.'},409);
+ const conflictsWithOtherBooking=(overlap??[]).some(row=>!(row.created_by===existing.created_by&&row.created_at===existing.created_at));
+ if(conflictsWithOtherBooking)return jsonResponse({success:false,error:'The updated dates conflict with another booking for this room.'},409);
  const {data:updated,error:updateError}=await db.from('guest_checkins').update({
   guest_name:guestName,phone_number:phoneNumber,email:email||null,facebook:facebook||null,
   adults,children,guest_type:guestType,checkin_date:checkinDate,checkout_date:checkoutDate
