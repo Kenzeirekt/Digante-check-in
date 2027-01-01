@@ -191,12 +191,15 @@ export function RoomSelector({
             }`}
           >
             {selectedRoom ? (
-              <span className="flex min-w-0 flex-1 items-center justify-between gap-2">
+              <span className="flex min-w-0 flex-1 flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
                 <span className="truncate font-semibold text-ink-900 tabular-nums">
                   Room {selectedRoom.room_number}
                 </span>
-                <span className="shrink-0 rounded-md bg-sand-100 px-2.5 py-1 text-xs font-medium text-teal-800 tabular-nums">
-                  Capacity: {getCapacityCount(selectedRoom)} guests
+                <span className="flex flex-wrap items-center gap-1.5 text-xs">
+                  <span className="rounded-md bg-sand-100 px-2 py-1 font-medium text-teal-800 tabular-nums">Default: {selectedRoom.default_adults} adults · {selectedRoom.default_children} children</span>
+                  <span className="rounded-md bg-sand-100 px-2 py-1 font-medium text-ink-700 tabular-nums">Capacity: {getCapacityCount(selectedRoom)}</span>
+                  <span className="rounded-md bg-sand-100 px-2 py-1 font-medium text-ink-700 tabular-nums">Fixed cots: {selectedRoom.fixed_cots ?? 0}</span>
+                  <span className="rounded-md bg-sand-100 px-2 py-1 font-medium text-ink-700 tabular-nums">Extra beds possible: {selectedRoom.possible_extra_beds ?? 0}</span>
                 </span>
               </span>
             ) : (
@@ -250,7 +253,7 @@ export function RoomSelector({
 
               <ul
                 role="listbox"
-                aria-label="Available rooms"
+                aria-label="All rooms and their availability"
                 className="max-h-64 overflow-y-auto py-1"
               >
                 {filteredRooms.length === 0 ? (
@@ -298,14 +301,12 @@ export function RoomSelector({
                             </span>
                           </div>
 
-                          <div className="flex shrink-0 items-center gap-2 text-xs tabular-nums">
-                            <span className="rounded-md bg-sand-100 px-2 py-1 font-medium text-teal-800">
-                              Capacity: {capacity}
-                            </span>
-                            <span className="hidden text-ink-400 sm:inline">
-                              {room.default_adults}A · {room.default_children}C
-                            </span>
-                            {unavailable && <span className="rounded-md bg-sand-200 px-2 py-1 font-semibold text-ink-500">{room.unavailableReason?.includes('booked') ? 'Booked' : 'Unavailable'}</span>}
+                          <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5 text-xs tabular-nums">
+                            <span className="rounded-md bg-sand-100 px-2 py-1 font-medium text-teal-800">Default: {room.default_adults}A · {room.default_children}C</span>
+                            <span className="rounded-md bg-sand-100 px-2 py-1 font-medium text-ink-700">Capacity: {capacity}</span>
+                            <span className="rounded-md bg-sand-100 px-2 py-1 font-medium text-ink-700">Cots: {room.fixed_cots ?? 0}</span>
+                            <span className="rounded-md bg-sand-100 px-2 py-1 font-medium text-ink-700">Extra: {room.possible_extra_beds ?? 0}</span>
+                            {unavailable ? <span className="rounded-md bg-sand-200 px-2 py-1 font-semibold text-ink-500">{room.unavailableReason?.toLowerCase().includes('booked') ? 'Booked for dates' : 'Unavailable'}</span> : <span className="rounded-md bg-teal-50 px-2 py-1 font-semibold text-teal-800">Available</span>}
                           </div>
                         </button>
                       </li>
